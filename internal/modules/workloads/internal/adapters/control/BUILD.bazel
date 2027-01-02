@@ -18,6 +18,7 @@ go_library(
     deps = [
         "//api/guest/v1",
         "//internal/modules/workloads/internal/controlwire",
+        "//internal/platform/strictjson",
     ],
 )
 

@@ -17,6 +17,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
+	"go.tbhb.dev/afakt/internal/platform/strictjson"
 )
 
 const (
@@ -82,14 +83,14 @@ type Router struct {
 	Backend Backend
 	// WriteTimeout is for the reply alone. Output waits for its reader.
 	WriteTimeout time.Duration
-	checker      *controlwire.Checker
+	checker      *strictjson.Checker
 	log          *slog.Logger
 }
 
 // NewRouter builds a Router validating requests against the guest schemas. log
 // gets the internal errors.
 func NewRouter(backend Backend, log *slog.Logger) (*Router, error) {
-	checker, err := controlwire.New(guestv1.Schemas)
+	checker, err := controlwire.NewChecker()
 	if err != nil {
 		return nil, fmt.Errorf("control schemas: %w", err)
 	}
@@ -117,7 +118,7 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	req, err := controlwire.Decode[guestv1.Request](r.checker, "Request", raw)
+	req, err := strictjson.Decode[guestv1.Request](r.checker, "Request", raw)
 	if err != nil {
 		return
 	}
@@ -189,7 +190,7 @@ func call[P, R any](
 	ctx context.Context, router *Router, def string, data []byte,
 	rule func(P) error, run func(context.Context, P) (R, Tunnel, error),
 ) (Tunnel, any, error) {
-	params, err := controlwire.Decode[P](router.checker, def, data)
+	params, err := strictjson.Decode[P](router.checker, def, data)
 	if err == nil && rule != nil {
 		err = rule(params)
 	}

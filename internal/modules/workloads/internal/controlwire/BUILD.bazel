@@ -9,18 +9,17 @@ repo_files()
 go_library(
     name = "controlwire",
     srcs = [
+        "checker.go",
         "doc.go",
         "message.go",
         "rules.go",
-        "schema.go",
         "tunnel.go",
-        "wire.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire",
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
-        "//vendor/github.com/google/jsonschema-go/jsonschema",
+        "//internal/platform/strictjson",
     ],
 )
 
@@ -32,10 +31,12 @@ go_test(
         "rules_internal_test.go",
         "schema_test.go",
         "tunnel_test.go",
-        "wire_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":controlwire"],
     visibility = ["//:__pkg__"],
-    deps = ["//api/guest/v1"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/platform/strictjson",
+    ],
 )

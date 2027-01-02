@@ -19,6 +19,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
+	"go.tbhb.dev/afakt/internal/platform/strictjson"
 )
 
 // requestID is the same each time, because a connection has only one request.
@@ -57,8 +58,8 @@ var results = map[string]string{
 // schemas resolves the guest's schemas once, when the first answer needs them.
 //
 //nolint:gochecknoglobals // a value that nothing changes
-var schemas = sync.OnceValues(func() (*controlwire.Checker, error) {
-	return controlwire.New(guestv1.Schemas)
+var schemas = sync.OnceValues(func() (*strictjson.Checker, error) {
+	return controlwire.NewChecker()
 })
 
 // TunnelIDs fills the tunnel of exec and attach, which the schema requires. The
@@ -279,7 +280,7 @@ func decodeAnswer(answer []byte, definition string, result any) error {
 	_ = json.Unmarshal(answer, &probe)
 
 	if probe.Error != nil {
-		failed, err := controlwire.Decode[guestv1.ErrorResponse](checker, "ErrorResponse", answer)
+		failed, err := strictjson.Decode[guestv1.ErrorResponse](checker, "ErrorResponse", answer)
 		if err == nil && failed.Id == requestID {
 			return (*Error)(&failed.Error)
 		}
@@ -298,16 +299,16 @@ func decodeAnswer(answer []byte, definition string, result any) error {
 
 	err = json.Unmarshal(body, result)
 	if err != nil {
-		return fmt.Errorf("%w: %s", errAnswer, controlwire.Quote(err.Error()))
+		return fmt.Errorf("%w: %s", errAnswer, strictjson.Quote(err.Error()))
 	}
 
 	return nil
 }
 
 func checkResult(
-	checker *controlwire.Checker, answer []byte, definition string,
+	checker *strictjson.Checker, answer []byte, definition string,
 ) (jsontext.Value, error) {
-	response, err := controlwire.Decode[guestv1.ResultResponse](checker, "ResultResponse", answer)
+	response, err := strictjson.Decode[guestv1.ResultResponse](checker, "ResultResponse", answer)
 	if err == nil && response.Id != requestID {
 		err = errID
 	}
@@ -316,7 +317,7 @@ func checkResult(
 		return nil, err
 	}
 
-	return controlwire.Decode[jsontext.Value](checker, definition, response.Result)
+	return strictjson.Decode[jsontext.Value](checker, definition, response.Result)
 }
 
 func exitCode(payload []byte) (int, error) {
@@ -325,7 +326,7 @@ func exitCode(payload []byte) (int, error) {
 		return 0, fmt.Errorf("control schemas: %w", err)
 	}
 
-	status, err := controlwire.Decode[guestv1.ExecStatus](checker, "ExecStatus", payload)
+	status, err := strictjson.Decode[guestv1.ExecStatus](checker, "ExecStatus", payload)
 	if err == nil {
 		err = controlwire.CheckExecStatus(status)
 	}

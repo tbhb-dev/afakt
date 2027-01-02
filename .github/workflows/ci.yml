@@ -647,6 +647,7 @@ jobs:
           //internal/modules/workloads/internal/cli/af/workload/...
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
+          //internal/platform/strictjson:strictjson_test
           //internal/driver/... //internal/platform/osdrivers/...
           ${{ runner.os == 'Windows' &&
           '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
