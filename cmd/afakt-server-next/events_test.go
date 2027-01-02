@@ -49,7 +49,8 @@ func TestServerCreatesTranscriptStreams(t *testing.T) {
 		}
 
 		cfg := stream.CachedInfo().Config
-		if len(cfg.Subjects) != 1 || cfg.Subjects[0] != want.subject || cfg.MaxBytes != want.maxBytes {
+		if len(cfg.Subjects) != 1 || cfg.Subjects[0] != want.subject ||
+			cfg.MaxBytes != want.maxBytes {
 			t.Errorf("unexpected subjects or size for %s: %+v", want.name, cfg)
 		}
 

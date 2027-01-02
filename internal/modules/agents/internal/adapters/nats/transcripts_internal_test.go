@@ -167,13 +167,13 @@ func checkEvent(t *testing.T, stored jetstream.Stream, sequence uint64, data []b
 func appendEvent(
 	t *testing.T,
 	stream TranscriptStream,
-	id string,
+	session string,
 	previous uint64,
 	data []byte,
 ) uint64 {
 	t.Helper()
 
-	seq, err := stream.Append(t.Context(), id, previous, data)
+	seq, err := stream.Append(t.Context(), session, previous, data)
 	requireOK(t, err)
 
 	return seq
