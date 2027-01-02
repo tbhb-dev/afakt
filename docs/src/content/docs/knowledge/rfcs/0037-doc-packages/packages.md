@@ -32,10 +32,10 @@ The table uses directory names. Each package keeps its existing name under `@afa
 
 ## Dependency direction
 
-The site imports `@afakt/tokens` and `@afakt/ui`. From tokens, the theme imports CSS, fonts, generated values, and editor theme data. D2 also imports the generated values. Sidebar markup uses the site's semantic CSS properties.
+Shared styles and components come from `@afakt/tokens` and `@afakt/ui`. From tokens, the theme imports CSS, fonts, generated values, and editor theme data. D2 also imports the generated values. Sidebar markup uses the site's semantic CSS properties.
 
 Markdown copies and D2 both import the links package. The sidebar imports links and reads status metadata from the theme. After the move those imports stay within docs. Design's package graph has no edge to a Starlight package. A design test does read docs content when it checks the design reference pages.
 
-The docs maintainer reviews the Starlight package code and tests as part of the site. Shared tokens, components, and fixtures remain the design maintainer's responsibility. When a change to the shared interface affects the site, include both maintainers in review. Main has no CODEOWNERS file. The [repository baseline](https://github.com/tbhb-dev/afakt/blob/5da1156c1d9b96ce92da527fcde0344978ea57d8/rules/repo/baseline/files/.github/CODEOWNERS) contains only a wildcard.
+As part of maintaining the site, the docs maintainer reviews the Starlight package code and tests. Shared tokens, components, and fixtures remain the design maintainer's responsibility. When a change to the shared interface affects the site, include both maintainers in review. Main has no CODEOWNERS file. The baseline at `rules/repo/baseline/files/.github/CODEOWNERS` contains only a wildcard.
 
-Inventory and imports checked against the [package tree](https://github.com/tbhb-dev/afakt/tree/5da1156c1d9b96ce92da527fcde0344978ea57d8/design/packages), the [site manifest](https://github.com/tbhb-dev/afakt/blob/5da1156c1d9b96ce92da527fcde0344978ea57d8/docs/package.json), and the [Astro configuration](https://github.com/tbhb-dev/afakt/blob/5da1156c1d9b96ce92da527fcde0344978ea57d8/docs/astro.config.mjs).
+Sources for the inventory and imports are `design/packages/`, `docs/package.json`, and `docs/astro.config.mjs` at commit `5da1156c1d9b96ce92da527fcde0344978ea57d8`.

@@ -13,14 +13,19 @@ generated:
 
 # Move the documentation site's packages
 
-The Starlight theme and plugins build the documentation site. Putting them under `docs/packages/` lets the docs maintainer work on the site and its packages in one tree.
+## Problem
 
-This RFC proposes a change to point 12 of the Starlight site decision. It changes the package paths from `design/packages/` while keeping the same `@afakt/` names and the private package links in the root pnpm workspace. A separate RFC covers npm releases.
+The Starlight theme and plugins build the documentation site, but they live under `design/packages/` alongside shared design packages. Docs maintainers work across two trees to change the site and its packages. Design maintainers share their tree with packages used only by the site.
 
-## Decisions
+## Proposal
 
-| Question | Recommendation |
-| --- | --- |
-| What moves? | Move all eight Starlight packages. Keep tokens, UI components, and fixtures in the design workspace. See [Packages and ownership](packages.md). |
-| Who maintains what? | The docs maintainer looks after the site packages. The design maintainer looks after shared tokens, UI, and fixtures. The site uses the shared packages through their exports. See [Packages and ownership](packages.md). |
-| How should the move merge? | Move the packages and update their consumers in one pull request. Keep the raw-value check and verify the site on Linux and on the operator's Mac. See [Move and verification](move.md). |
+Amend point 12 of the Starlight site decision to put all eight Starlight packages under `docs/packages/` for the docs maintainer to own with the site. These packages build one site, some depend on one another, and design's package graph has no dependency on them. Shared tokens, UI components, and fixtures stay in the design workspace under the design maintainer. Through the shared packages' exports, the site continues to use tokens and UI components. Use the existing `@afakt/` names and private links in the root pnpm workspace. A separate RFC covers npm releases. [Packages and ownership](packages.md)
+
+Land the move in the agreed order of three pull requests. First, copy the eight packages into `docs/packages/` with no other edits in the copies. Consumers stay on the originals until the second pull request switches them to the new paths. In the third pull request, delete the unused originals. Only one location serves users at each step. Keep the raw-value checks and verify the site's build on Linux in CI and on the operator's Mac. [Move and verification](move.md)
+
+## Decisions to make
+
+| Question | Recommendation | Trade-off and what could change it |
+| --- | --- | --- |
+| Which packages should move? | Move all eight Starlight packages. Keep shared tokens, UI components, and fixtures in design. | Keeping some Starlight packages in design would reduce the number of paths to update, but docs maintainers would still work across both trees for site-only code. A design consumer of a Starlight package would warrant revisiting its placement. |
+| Who should maintain the packages after the move? | Give the docs maintainer the site packages and keep the shared packages with the design maintainer. Include both maintainers when a change to the shared interface affects the site. | The design maintainer could continue to own the Starlight packages after the move. That would keep one owner for the theme and its token inputs, but site-only changes would still need design review. A shared use for a Starlight package would change where that boundary should lie. |
