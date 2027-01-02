@@ -40,13 +40,15 @@ import (
 )
 
 const (
-	project    = "project_01kc000000e008000000000001"
-	workloadID = "workload_01kc000000e008000000000002"
-	instanceID = "workload_instance_01kc000000e008000000000003"
-	workerID   = "worker_01kc000000e008000000000004"
-	queue      = "agents-test"
-	prompt     = "say ready"
-	answer     = "ready\n"
+	project           = "project_01kc000000e008000000000001"
+	workloadID        = "workload_01kc000000e008000000000002"
+	instanceID        = "workload_instance_01kc000000e008000000000003"
+	anotherInstanceID = "workload_instance_01kc000000e008000000000004"
+	agentID           = "agent_01kc000000e008000000000005"
+	workerID          = "worker_01kc000000e008000000000004"
+	queue             = "agents-test"
+	prompt            = "say ready"
+	answer            = "ready\n"
 	// deadline is how long a launch of a test may take.
 	deadline = 90 * time.Second
 )
@@ -75,6 +77,7 @@ type fakeWorkloads struct {
 	failOnce   error
 	claimedAgo time.Duration
 	status     int // The exit status of an instance that ends by itself.
+	instanceID string
 
 	mu sync.Mutex
 	// running keeps the instance from ending until a stop, or until it's released.
@@ -112,16 +115,23 @@ func (f *fakeWorkloads) CreateWorkload(
 	f.claimed = time.Now().Add(-f.claimedAgo)
 	record.ID, record.FirstInstanceID = workloadID, instanceID
 
+	if f.instanceID != "" {
+		record.FirstInstanceID = f.instanceID
+	}
+
 	return record, nil
 }
 
-func (f *fakeWorkloads) GetInstance(context.Context, string, string) (workloads.Instance, error) {
+func (f *fakeWorkloads) GetInstance(
+	_ context.Context,
+	_, instanceKey string,
+) (workloads.Instance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	var instance workloads.Instance
 
-	instance.ID, instance.WorkloadID, instance.WorkerID = instanceID, workloadID, workerID
+	instance.ID, instance.WorkloadID, instance.WorkerID = instanceKey, workloadID, workerID
 	instance.ClaimedAt, instance.State = f.claimed, workloads.InstanceClaimed
 
 	switch {
@@ -303,6 +313,30 @@ func TestWholeLaunch(t *testing.T) {
 	}
 
 	checkAsked(t, work, launchID)
+	checkLaunchBinding(t, srv, launchID)
+}
+
+func checkLaunchBinding(t *testing.T, srv server, launchID string) {
+	t.Helper()
+
+	record, err := store.New(srv.saved.For("agents")).GetLaunch(t.Context(), project, launchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := srv.module.LaunchForInstance(t.Context(), instanceID)
+	if !strings.HasPrefix(got.AgentID, "agent_") || got.AgentID != record.AgentID ||
+		got.LaunchID != launchID || err != nil {
+		t.Errorf("ended launch binding: %+v, %v", got, err)
+	}
+
+	got, err = srv.module.LaunchForInstance(t.Context(), anotherInstanceID)
+
+	var none agents.LaunchIdentity
+
+	if got != none || !errors.Is(err, agents.ErrLaunchNotFound) {
+		t.Errorf("unbound instance: %+v, %v", got, err)
+	}
 }
 
 // checkAsked checks what the module asked of workloads for one launch.
@@ -444,7 +478,12 @@ func TestSweptLaunch(t *testing.T) {
 	left.LaunchID, left.TimeLimitSeconds = "agent_launch_01kc000000e008000000000005", 60
 
 	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
-		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", InstanceID: "",
+		ProjectID:   project,
+		AgentID:     agentID,
+		Launch:      left,
+		CreatedAt:   time.Now(),
+		WorkloadID:  "",
+		InstanceID:  "",
 		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
@@ -588,7 +627,7 @@ func TestLaunchRecords(t *testing.T) {
 	failed := srv.submit(t)
 	srv.await(t, failed)
 
-	work.status, work.running = 0, true
+	work.status, work.running, work.instanceID = 0, true, anotherInstanceID
 	ran, requestTrace := srv.submitHTTP(t, recorder)
 
 	stop()

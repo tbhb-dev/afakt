@@ -17,7 +17,7 @@ const (
 	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
 	ErrLaunchPending Error = "the launch is still running"
-	// ErrLaunchNotFound means that no launch has such an ID.
+	// ErrLaunchNotFound means that no launch matches the lookup.
 	ErrLaunchNotFound Error = "no such agent launch"
 	// ErrNoRepository means that a launch's workspace has no repository, so no patch.
 	ErrNoRepository Error = "the launch's workspace has no repository"

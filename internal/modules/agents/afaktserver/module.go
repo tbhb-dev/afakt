@@ -105,6 +105,16 @@ func (m *Module) Result(ctx context.Context, launchID string) (agents.Result, er
 	return m.service.Result(ctx, launchID)
 }
 
+// LaunchForInstance returns the identity of the launch bound to an authenticated
+// workload instance, including an ended launch. With no binding it returns
+// [agents.ErrLaunchNotFound].
+func (m *Module) LaunchForInstance(
+	ctx context.Context,
+	instanceID string,
+) (agents.LaunchIdentity, error) {
+	return m.service.LaunchForInstance(ctx, instanceID)
+}
+
 // Patch returns the stored patch of a launch, see [app.Service.Patch].
 func (m *Module) Patch(ctx context.Context, launchID string) ([]byte, error) {
 	return m.service.Patch(ctx, launchID)

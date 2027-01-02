@@ -129,7 +129,7 @@ func create(t *testing.T, srv server, task agents.Task) {
 
 	var launch agents.LaunchRecord
 
-	launch.ProjectID, launch.CreatedAt = task.ProjectID, task.CreatedAt
+	launch.ProjectID, launch.AgentID, launch.CreatedAt = task.ProjectID, task.AgentID, task.CreatedAt
 	launch.Launch.LaunchID, launch.Launch.Prompt = task.LaunchID, "go"
 
 	both := func(ctx context.Context) error {

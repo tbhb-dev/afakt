@@ -60,6 +60,18 @@ func (m *memory) GetLaunch(_ context.Context, _, launchID string) (agents.Launch
 	return record, nil
 }
 
+func (m *memory) LaunchForInstance(
+	_ context.Context, projectID, instanceID string,
+) (agents.LaunchIdentity, error) {
+	for id, record := range m.records {
+		if instanceID != "" && record.InstanceID == instanceID && record.ProjectID == projectID {
+			return agents.LaunchIdentity{AgentID: record.AgentID, LaunchID: id}, nil
+		}
+	}
+
+	return agents.LaunchIdentity{}, agents.ErrLaunchNotFound
+}
+
 func (m *memory) SetLaunchWorkload(
 	_ context.Context, launchID, workloadID, instanceID string,
 ) error {

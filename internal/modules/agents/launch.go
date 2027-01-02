@@ -81,6 +81,8 @@ func commandList(list []AllowedCommand) string {
 // LaunchRecord is what the server keeps of one launch.
 type LaunchRecord struct {
 	ProjectID string
+	// AgentID identifies the agent across its launches.
+	AgentID   string
 	Launch    Launch
 	CreatedAt time.Time
 	// WorkloadID and InstanceID are empty until the launch has a workload.
@@ -94,6 +96,12 @@ type LaunchRecord struct {
 
 // Ended says whether the launch has its result.
 func (r LaunchRecord) Ended() bool { return r.Result.Outcome != "" }
+
+// LaunchIdentity identifies the agent and launch bound to a workload instance.
+type LaunchIdentity struct {
+	AgentID  string
+	LaunchID string
+}
 
 // Result is how a [Launch] ended.
 type Result struct {
