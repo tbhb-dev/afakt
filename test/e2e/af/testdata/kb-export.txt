@@ -30,9 +30,9 @@ stderr '^error: usage: an export is always JSON, so use --json$'
 af kb export --json
 cmp stdout first.json
 
-# In the images' af, AFAKT_OUTPUT asks for JSON without a flag.
+# AFAKT_OUTPUT asks for JSON without a flag.
 env AFAKT_OUTPUT=json
-image-af kb export
+af kb export
 cmp stdout first.json
 ! stderr .
 env AFAKT_OUTPUT=

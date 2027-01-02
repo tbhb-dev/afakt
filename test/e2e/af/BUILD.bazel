@@ -25,7 +25,6 @@ go_test(
         "//:.agents/hooks.json",
         "//:.claude/settings.json",
         "//:.codex/hooks.json",
-        "//cmd/af",
         "//cmd/af-next:af",
     ],
     embedsrcs = [
@@ -42,10 +41,7 @@ go_test(
         "testdata/pr-check.txt",
         "testdata/agent-check-command.txt",
     ],
-    env = {
-        "AF_IMAGE_TEST_BINARY": "$(rootpath //cmd/af-next:af)",
-        "AF_TEST_BINARY": "$(rootpath //cmd/af)",
-    },
+    env = {"AF_TEST_BINARY": "$(rootpath //cmd/af-next:af)"},
     rundir = ".",
     deps = [
         "//internal/support/testkit",
