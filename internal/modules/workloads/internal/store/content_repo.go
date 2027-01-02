@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/database"
@@ -20,19 +22,17 @@ import (
 // contentPage is how many records one read of the sweep returns.
 const contentPage = 100
 
-// unreferenced holds for content that no output part or patch refers to, and no
-// workload that hasn't ended.
-const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_output_parts
-	WHERE workload_output_parts.content_id=workload_content.id)
-	AND NOT EXISTS (SELECT 1 FROM workload_patches
-	WHERE workload_patches.content_id=workload_content.id)
-	AND NOT EXISTS (SELECT 1 FROM workloads
-	WHERE workloads.stdin_workload_content_id=workload_content.id AND workloads.ended_at IS NULL)`
+// maxHoldOwner is the longest owner name that workload_content_holds allows.
+const maxHoldOwner = 255
+
+// unheld holds for content that no row in workload_content_holds keeps.
+const unheld = `NOT EXISTS (SELECT 1 FROM workload_content_holds
+	WHERE workload_content_holds.content_id=workload_content.id)`
 
 // expired holds for content to delete. $1 is now, and $2 the latest time at which
-// unreferenced content became available.
+// unheld content became available.
 const expired = `((state='writing' AND write_until<=$1)
-	OR (state='available' AND available_at<=$2 AND ` + unreferenced + `))`
+	OR (state='available' AND available_at<=$2 AND ` + unheld + `))`
 
 // DeploymentID tells the database from every other one.
 func (s *Store) DeploymentID(ctx context.Context) (string, error) {
@@ -135,7 +135,7 @@ func (s *Store) StoredInput(ctx context.Context, contentID string) (workloads.Co
 // ExpiredContent returns a page of content that's ready to be marked for
 // deletion, after the ID of the last page. The first page comes after "".
 func (s *Store) ExpiredContent(
-	ctx context.Context, now, unreferencedBefore time.Time, after string,
+	ctx context.Context, now, unheldBefore time.Time, after string,
 ) ([]string, error) {
 	const query = `SELECT id FROM workload_content WHERE id>$3 AND ` + expired + `
 		ORDER BY id LIMIT $4`
@@ -159,7 +159,7 @@ func (s *Store) ExpiredContent(
 		ids = append(ids, identifier)
 
 		return errors.Join(err)
-	}, query, s.db.TimeValue(now), s.db.TimeValue(unreferencedBefore), cursor, contentPage)
+	}, query, s.db.TimeValue(now), s.db.TimeValue(unheldBefore), cursor, contentPage)
 	if err != nil {
 		return nil, fmt.Errorf("list expired content: %w", err)
 	}
@@ -183,7 +183,7 @@ func (s *Store) cursor(after string) (string, error) {
 // MarkContent marks one piece of content for deletion, if it's still expired
 // once the transaction holds its row. Otherwise it changes nothing.
 func (s *Store) MarkContent(
-	ctx context.Context, id string, now, unreferencedBefore time.Time,
+	ctx context.Context, id string, now, unheldBefore time.Time,
 ) error {
 	key, err := s.db.ID("workload_content", id)
 	if err != nil {
@@ -207,24 +207,94 @@ func (s *Store) MarkContent(
 			WHERE id=$3 AND ` + expired
 
 		err = s.exec(ctx, mark,
-			s.db.TimeValue(now), s.db.TimeValue(unreferencedBefore), key)
+			s.db.TimeValue(now), s.db.TimeValue(unheldBefore), key)
 		if err != nil {
 			return fmt.Errorf("mark content: %w", err)
-		}
-
-		// An ended workload lets go of its input, so that the record can go.
-		const release = `UPDATE workloads SET stdin_workload_content_id=NULL
-			WHERE stdin_workload_content_id=$1 AND ended_at IS NOT NULL
-			AND EXISTS (SELECT 1 FROM workload_content WHERE id=$1 AND state='deleting')`
-
-		err = s.exec(ctx, release, key)
-		if err != nil {
-			return fmt.Errorf("release content: %w", err)
 		}
 
 		return nil
 	})
 }
+
+// HoldContent keeps available content of projectID from the sweep on behalf of
+// owner. It fails with [workloads.ErrContentNotAvailable] if the content isn't
+// available anymore.
+func (s *Store) HoldContent(ctx context.Context, projectID, contentID, owner string) error {
+	if !validHoldOwner(owner) {
+		return workloads.ErrInvalidContentHold
+	}
+
+	project, err := s.db.ID("project", projectID)
+	if err != nil {
+		return err
+	}
+
+	key, err := s.db.ID("workload_content", contentID)
+	if err != nil {
+		return workloads.ErrContentNotAvailable
+	}
+
+	return s.InTx(ctx, func(ctx context.Context) error {
+		lock := `SELECT id FROM workload_content
+			WHERE id=$1 AND project_id=$2 AND state='available'` + s.db.ForUpdate()
+
+		err := s.writeOne(ctx, workloads.ErrContentNotAvailable, lock, key, project)
+		if err != nil {
+			return err
+		}
+
+		return s.addHold(ctx, key, owner)
+	})
+}
+
+// ReleaseContent drops owner's hold on contentID in projectID. It does nothing
+// if owner doesn't hold it.
+func (s *Store) ReleaseContent(ctx context.Context, projectID, contentID, owner string) error {
+	if !validHoldOwner(owner) {
+		return workloads.ErrInvalidContentHold
+	}
+
+	project, projectErr := s.db.ID("project", projectID)
+	key, keyErr := s.db.ID("workload_content", contentID)
+
+	err := errors.Join(projectErr, keyErr)
+	if err != nil {
+		return err
+	}
+
+	err = s.exec(ctx, `DELETE FROM workload_content_holds
+		WHERE content_id=$1 AND owner=$2
+		AND EXISTS (SELECT 1 FROM workload_content WHERE id=$1 AND project_id=$3)`,
+		key, owner, project)
+	if err != nil {
+		return fmt.Errorf("release content hold: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) addHold(ctx context.Context, contentKey, owner string) error {
+	err := s.exec(ctx, `INSERT INTO workload_content_holds (content_id, owner)
+		VALUES ($1, $2) ON CONFLICT (content_id, owner) DO NOTHING`, contentKey, owner)
+	if err != nil {
+		return fmt.Errorf("hold content: %w", err)
+	}
+
+	return nil
+}
+
+func validHoldOwner(owner string) bool {
+	return owner != "" && len(owner) <= maxHoldOwner &&
+		utf8.ValidString(owner) && !strings.ContainsRune(owner, 0)
+}
+
+func inputHoldOwner(workloadKey string) string { return "workload:" + workloadKey }
+
+func outputPartHoldOwner(instanceKey string, stream workloads.Stream, offset int64) string {
+	return fmt.Sprintf("output-part:%s:%s:%d", instanceKey, stream, offset)
+}
+
+func patchHoldOwner(instanceKey string) string { return "patch:" + instanceKey }
 
 // DeletingContent returns a page of the content that's marked for deletion, with
 // its ID and object.

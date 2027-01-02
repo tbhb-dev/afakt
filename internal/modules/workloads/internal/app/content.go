@@ -48,6 +48,19 @@ func NewContentService(d Deps, project string, now func() time.Time) *ContentSer
 	}
 }
 
+// HoldContent keeps available content of the server's project from the sweep on
+// behalf of owner, until owner releases it. It fails with
+// [workloads.ErrContentNotAvailable] if the content isn't available anymore.
+func (s *ContentService) HoldContent(ctx context.Context, contentID, owner string) error {
+	return errors.Join(s.records.HoldContent(ctx, s.project, contentID, owner))
+}
+
+// ReleaseContent drops owner's hold on contentID. It does nothing if owner
+// doesn't hold it.
+func (s *ContentService) ReleaseContent(ctx context.Context, contentID, owner string) error {
+	return errors.Join(s.records.ReleaseContent(ctx, s.project, contentID, owner))
+}
+
 // describe returns the record of data that's about to be written.
 func (s *ContentService) describe(
 	ctx context.Context, data []byte,

@@ -127,6 +127,9 @@ const (
 	ErrContentDamaged          Error = "content-damaged"
 	// ErrContentNotAvailable means that nothing can refer to the content.
 	ErrContentNotAvailable Error = "content-not-available"
+	// ErrInvalidContentHold means that a content hold's owner is empty, invalid UTF-8,
+	// contains a NUL byte, or exceeds the maximum length.
+	ErrInvalidContentHold Error = "invalid-content-hold"
 	// ErrInputRefused means that the sender doesn't hold the claim of an instance
 	// that still runs.
 	ErrInputRefused Error = "input-not-accepted"

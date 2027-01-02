@@ -90,6 +90,7 @@ func comparableSentinels() []sentinel {
 		{workloads.ErrContentStoreUnavailable, "content-store-unavailable"},
 		{workloads.ErrContentDamaged, "content-damaged"},
 		{workloads.ErrContentNotAvailable, "content-not-available"},
+		{workloads.ErrInvalidContentHold, "invalid-content-hold"},
 		{workloads.ErrInputRefused, "input-not-accepted"},
 		{workloads.ErrNoInput, "no-input"},
 		{workloads.ErrOutputRefused, "output-not-accepted"},

@@ -128,7 +128,7 @@ func (s *Store) AppendPart(
 		return fmt.Errorf("record output part: %w", err)
 	}
 
-	return nil
+	return s.addHold(ctx, content, outputPartHoldOwner(instance, part.Stream, part.Offset))
 }
 
 // DiscardStreamContent marks everything that's still being written to a stream of
@@ -188,7 +188,7 @@ func (s *Store) SavePatch(ctx context.Context, instanceID string, content worklo
 		return fmt.Errorf("record patch: %w", err)
 	}
 
-	return nil
+	return s.addHold(ctx, contentKey, patchHoldOwner(instance))
 }
 
 // StoredPatch returns the patch of an instance of the project's workload.

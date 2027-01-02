@@ -6,7 +6,9 @@ package storetest
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +46,7 @@ func Content(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 
 	checkInterruptions(t, fixture)
 	checkLateContent(t, fixture)
+	checkHolds(t, fixture)
 	Inputs(t, fixture)
 }
 
@@ -170,6 +173,7 @@ func (fixture *contentFixture) empty(t *testing.T) {
 	execute(t, fixture.database, "DELETE FROM workload_output_parts")
 	execute(t, fixture.database, "DELETE FROM workload_outputs")
 	execute(t, fixture.database, "DELETE FROM workload_patches")
+	execute(t, fixture.database, "DELETE FROM workload_content_holds")
 	execute(t, fixture.database, "DELETE FROM workload_content")
 
 	fixture.connect()
@@ -294,4 +298,123 @@ func checkLateContent(t *testing.T, fixture *contentFixture) {
 
 	wantError(t, fixture.records.CompleteContent(ctx, content.ID, "2", now.Add(time.Minute)),
 		workloads.ErrContentNotAvailable)
+}
+
+// A held text survives every sweep until its last hold is released, and holding
+// content that isn't available or that the sweep took fails.
+func checkHolds(t *testing.T, fixture *contentFixture) {
+	t.Helper()
+
+	const (
+		otherProject = "project_01kc000000e008000000000002"
+		msgOwner     = "agent-message:1"
+		turnOwner    = "agent-turn:1"
+	)
+
+	fixture.empty(t)
+
+	ctx, svc := t.Context(), fixture.service
+	ref := fixture.input(ctx, t, "a message kept until its owner releases it")
+
+	for _, owner := range []string{msgOwner, msgOwner, turnOwner} {
+		must(t, svc.HoldContent(ctx, ref.ID, owner))
+	}
+
+	fixture.age(ctx, t, ref.ID)
+	wantHeld(t, fixture, 1)
+	must(t, fixture.records.ReleaseContent(ctx, otherProject, ref.ID, turnOwner))
+	must(t, svc.ReleaseContent(ctx, ref.ID, msgOwner))
+	wantHeld(t, fixture, 1)
+	must(t, svc.ReleaseContent(ctx, ref.ID, turnOwner))
+	must(t, svc.ReleaseContent(ctx, ref.ID, turnOwner))
+	wantHeld(t, fixture, 0)
+
+	checkHoldRefusals(t, fixture, ref.ID, otherProject)
+	checkHoldSweepRace(t, fixture)
+}
+
+func wantHeld(t *testing.T, fixture *contentFixture, want int) {
+	t.Helper()
+	must(t, fixture.service.Sweep(t.Context()))
+
+	if fixture.states(t)["available"] != want || fixture.objects.count() != want {
+		t.Fatalf("after sweep: states=%v objects=%d want %d",
+			fixture.states(t), fixture.objects.count(), want)
+	}
+}
+
+func checkHoldRefusals(t *testing.T, fixture *contentFixture, sweptID, otherProject string) {
+	t.Helper()
+
+	const (
+		owner        = "owner"
+		overlongSize = 256
+	)
+
+	ctx, svc, rec := t.Context(), fixture.service, fixture.records
+	now, body := time.Now(), []byte("one")
+	notAvail, badHold := workloads.ErrContentNotAvailable, workloads.ErrInvalidContentHold
+
+	wantError(t, svc.HoldContent(ctx, sweptID, owner), notAvail)
+	wantError(t, svc.HoldContent(ctx, "not-an-id", owner), notAvail)
+
+	if svc.ReleaseContent(ctx, "not-an-id", owner) == nil {
+		t.Error("ReleaseContent accepted an invalid ID")
+	}
+
+	for _, bad := range []string{"", strings.Repeat("a", overlongSize), "bad\x00owner"} {
+		wantError(t, svc.HoldContent(ctx, sweptID, bad), badHold)
+		wantError(t, svc.ReleaseContent(ctx, sweptID, bad), badHold)
+	}
+
+	var writing workloads.Content
+
+	writing.ID = typeid.New("workload_content", now, idbytes.New())
+	writing.ProjectID, writing.ObjectName = defaultProject, "fixtures/writing"
+	writing.Digest, writing.Size = domain.Digest(body), int64(len(body))
+	writing.CreatedAt, writing.WriteUntil = now, now.Add(time.Minute)
+	must(t, rec.BeginContent(ctx, writing))
+	wantError(t, svc.HoldContent(ctx, writing.ID, owner), notAvail)
+
+	other := fixture.input(ctx, t, "for another check")
+	wantError(t, rec.HoldContent(ctx, otherProject, other.ID, owner), notAvail)
+	fixture.age(ctx, t, other.ID)
+	must(t, rec.MarkContent(ctx, other.ID, now, now.Add(-domain.UnreferencedContentAge)))
+	wantError(t, svc.HoldContent(ctx, other.ID, owner), notAvail)
+}
+
+func checkHoldSweepRace(t *testing.T, fixture *contentFixture) {
+	t.Helper()
+
+	const rounds = 8
+
+	ctx, rec := t.Context(), fixture.records
+
+	for range rounds {
+		fixture.empty(t)
+		ref := fixture.input(ctx, t, "racing hold and mark")
+		fixture.age(ctx, t, ref.ID)
+
+		now := time.Now()
+
+		var wait sync.WaitGroup
+
+		var holdErr, markErr error
+
+		wait.Go(func() { holdErr = fixture.service.HoldContent(ctx, ref.ID, "racer") })
+		wait.Go(func() {
+			markErr = rec.MarkContent(ctx, ref.ID, now, now.Add(-domain.UnreferencedContentAge))
+		})
+		wait.Wait()
+		must(t, markErr)
+
+		want := 1
+		if errors.Is(holdErr, workloads.ErrContentNotAvailable) {
+			want = 0
+		} else if holdErr != nil {
+			t.Fatalf("unexpected hold error: %v", holdErr)
+		}
+
+		wantHeld(t, fixture, want)
+	}
 }

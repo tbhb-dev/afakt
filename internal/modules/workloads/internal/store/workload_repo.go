@@ -137,6 +137,27 @@ func (s *Store) SaveWorkload(ctx context.Context, record workloads.WorkloadRecor
 		return fmt.Errorf("save the workload: %w", err)
 	}
 
+	if !record.EndedAt.IsZero() {
+		return s.releaseWorkloadInput(ctx, key)
+	}
+
+	return nil
+}
+
+func (s *Store) releaseWorkloadInput(ctx context.Context, key string) error {
+	err := s.exec(ctx, `DELETE FROM workload_content_holds
+		WHERE content_id=(SELECT stdin_workload_content_id FROM workloads WHERE id=$1)
+		AND owner=$2`, key, inputHoldOwner(key))
+	if err != nil {
+		return fmt.Errorf("release workload input hold: %w", err)
+	}
+
+	err = s.exec(ctx, `UPDATE workloads SET stdin_workload_content_id=NULL
+		WHERE id=$1 AND stdin_workload_content_id IS NOT NULL`, key)
+	if err != nil {
+		return fmt.Errorf("clear workload input: %w", err)
+	}
+
 	return nil
 }
 

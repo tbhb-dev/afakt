@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+  - sessions
+x-afakt-id: 01mba0m46hf1rrg4c6vqk4z7q8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an owner holds a stored content
+  system: server
+  shall: keep that content through every sweep, and delete it once every owner releases its hold and its age limit has passed
+x-afakt-reason: A caller needs to read a stored message or turn text until its owner releases it, and deleting it afterward keeps the store from filling.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  held-and-released:
+    method: test
+    level: part
+    shows: "`TestSQLite` and `TestPostgres` in `internal/modules/workloads/internal/store` hold an aged stored text for two owners, run the sweep, release one hold and sweep again while the text remains, then release the last hold and sweep so the text goes. `TestHoldContent` in `internal/modules/workloads/afaktserver` exercises holding and releasing through the module's public face."

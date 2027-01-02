@@ -230,6 +230,13 @@ type ContentRecords interface {
 	// DiscardContent marks content whose write failed, for the next sweep to
 	// delete. It leaves content that did become available alone.
 	DiscardContent(ctx context.Context, id string, now time.Time) error
+	// HoldContent keeps available content of projectID from the sweep on behalf of
+	// owner. It fails with [workloads.ErrContentNotAvailable] if the content isn't
+	// available anymore.
+	HoldContent(ctx context.Context, projectID, contentID, owner string) error
+	// ReleaseContent drops owner's hold on contentID in projectID. It does nothing
+	// if owner doesn't hold it.
+	ReleaseContent(ctx context.Context, projectID, contentID, owner string) error
 }
 
 // InputRecords is what sending a claimed instance's input reads.
@@ -246,11 +253,11 @@ type SweptRecords interface {
 	// ExpiredContent returns a page of the IDs of content that's ready to be
 	// marked for deletion, after the ID of the last page. The first page comes
 	// after "".
-	ExpiredContent(ctx context.Context, now, unreferencedBefore time.Time,
+	ExpiredContent(ctx context.Context, now, unheldBefore time.Time,
 		after string) ([]string, error)
 	// MarkContent marks one piece of content for deletion, if it's still expired
 	// once its row is held.
-	MarkContent(ctx context.Context, id string, now, unreferencedBefore time.Time) error
+	MarkContent(ctx context.Context, id string, now, unheldBefore time.Time) error
 	DeletingContent(ctx context.Context, after string) ([]workloads.Content, error)
 	RemoveContent(ctx context.Context, id string) error
 	// HasContent says whether a record names this object, by its name or its NUID.

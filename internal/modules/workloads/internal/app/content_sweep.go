@@ -72,14 +72,14 @@ func (s *ContentService) Run(ctx context.Context, log *slog.Logger, interval tim
 	}
 }
 
-// Sweep deletes content that was never completed in time, content that no row
-// refers to and that became available at least [domain.UnreferencedContentAge]
+// Sweep deletes content that was never completed in time, content that nobody
+// holds and that became available at least [domain.UnreferencedContentAge]
 // ago, and what no record knows in the object store. It first marks
 // the record, then removes the object, and deletes the record last, so the next
 // sweep goes on after a crash at any of these points.
 //
-// Content of a workload that exists stays, because the rows of its instances and
-// parts refer to it.
+// Content that an output part, a patch, an unended workload, or another module
+// holds stays until its last hold is released.
 func (s *ContentService) Sweep(ctx context.Context) error {
 	return errors.Join(s.mark(ctx), s.remove(ctx), s.leftovers(ctx))
 }

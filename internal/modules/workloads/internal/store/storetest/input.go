@@ -246,10 +246,16 @@ func checkInputStays(
 		t.Fatal("the sweep deleted the input of a workload that hasn't ended")
 	}
 
-	_, err := fixture.database.ExecContext(ctx,
-		"UPDATE workloads SET state='terminated', ended_at=$2 WHERE id=$1",
-		fixture.key("workload", workloadID), (&lifecycle{fixture}).instant(time.Now()))
-	must(t, err)
+	must(t, fixture.records.InTx(ctx, func(ctx context.Context) error {
+		record, err := fixture.records.LockWorkload(ctx, workloadID)
+		if err != nil {
+			return err
+		}
+
+		record.State, record.EndedAt = workloads.WorkloadTerminated, time.Now()
+
+		return fixture.records.SaveWorkload(ctx, record)
+	}))
 	must(t, fixture.service.Sweep(ctx))
 
 	if count() != 0 {

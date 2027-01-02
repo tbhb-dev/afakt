@@ -146,11 +146,16 @@ func (s *Store) insertWorkload(
 		return err
 	}
 
-	return s.writeOne(ctx, workloads.ErrWorkloadNameInUse, `INSERT INTO workloads
+	err = s.writeOne(ctx, workloads.ErrWorkloadNameInUse, `INSERT INTO workloads
 		(id, project_id, name, spec, created_at, ttl, state, revision, stdin_workload_content_id)
 		VALUES ($1,$2,$3,$4,$5,$6,'waiting',1,$7) ON CONFLICT DO NOTHING RETURNING id`,
 		key, project, database.Optional(workload.Name), string(workload.Spec),
 		s.db.TimeValue(workload.CreatedAt), int64(workload.TTL), input)
+	if err != nil || !input.Valid {
+		return err
+	}
+
+	return s.addHold(ctx, input.String, inputHoldOwner(key))
 }
 
 // referInput returns the key of the input that a new workload refers to, once it

@@ -222,3 +222,16 @@ func (m *Module) StorePatch(
 func (m *Module) ReadPatch(ctx context.Context, workloadID, instanceID string) ([]byte, error) {
 	return m.content.ReadPatch(ctx, workloadID, instanceID)
 }
+
+// HoldContent keeps stored content of the server's project from the sweep on
+// behalf of owner, until owner releases it. It fails with
+// [workloads.ErrContentNotAvailable] if the content isn't available anymore.
+func (m *Module) HoldContent(ctx context.Context, contentID, owner string) error {
+	return m.content.HoldContent(ctx, contentID, owner)
+}
+
+// ReleaseContent drops owner's hold on stored content. It does nothing if owner
+// doesn't hold it.
+func (m *Module) ReleaseContent(ctx context.Context, contentID, owner string) error {
+	return m.content.ReleaseContent(ctx, contentID, owner)
+}

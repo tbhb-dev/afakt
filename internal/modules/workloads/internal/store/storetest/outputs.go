@@ -110,19 +110,14 @@ func checkParts(t *testing.T, fixture *contentFixture) {
 	fixture.empty(t)
 
 	instance := fixture.instance(ctx, t)
-	key := fixture.key("workload_instance", instance)
 
-	_, err := fixture.database.ExecContext(ctx, "INSERT INTO workload_outputs "+
-		"(instance_id, stream, complete_size, is_missing) VALUES ($1, 'stdout', 4, false)", key)
-	must(t, err)
-
-	part := func(offset int) error {
+	part := func(offset int64) error {
 		ref := fixture.unattached(ctx, t, instance, "part")
 
-		_, err := fixture.database.ExecContext(ctx, "INSERT INTO workload_output_parts "+
-			"(instance_id, stream, part_offset, size, digest, content_id) "+
-			"VALUES ($1, 'stdout', $2, 4, $3, $4)",
-			key, offset, ref.Digest, fixture.key("workload_content", ref.ID))
+		err := fixture.records.AppendPart(ctx, workloads.OutputPart{
+			InstanceID: instance, WorkerID: "", Run: 0, Reservation: 0,
+			Stream: workloads.Stdout, Offset: offset, Size: ref.Size, Digest: ref.Digest,
+		}, ref.ID)
 		if err == nil {
 			fixture.age(ctx, t, ref.ID)
 		}

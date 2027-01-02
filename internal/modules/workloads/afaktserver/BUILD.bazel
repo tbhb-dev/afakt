@@ -39,6 +39,7 @@ go_test(
     size = "medium",
     srcs = [
         "create_image_test.go",
+        "holds_test.go",
         "images_test.go",
         "instance_requests_test.go",
         "isolation_test.go",
