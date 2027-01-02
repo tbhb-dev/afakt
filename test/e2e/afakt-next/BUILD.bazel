@@ -42,6 +42,7 @@ go_test(
         "AFAKT_WORKER_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-worker-next)",
     } | select({
         "@platforms//os:macos": {"AFAKT_WORKLOAD_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-workload-next)"},
+        "@platforms//os:windows": {"AFAKT_TEST_SQLITE_LOCK_ONLY": "1"},
         "//conditions:default": {},
     }),
     rundir = ".",

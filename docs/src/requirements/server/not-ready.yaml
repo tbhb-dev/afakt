@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01make6jv2fypszzx6w4mfezen
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a service that the server needs stops answering, the server's own Temporal workers stop, or someone deletes or replaces the built-in database file or its lock file
+  if: a required service stops answering, the server's Temporal workers stop, or someone deletes or replaces its SQLite database file or lock file
   system: server
   shall: report that the server isn't ready
 x-afakt-reason: A server that says it's ready and can't do its work hides the problem from the people and programs that watch it.
@@ -16,7 +16,7 @@ x-afakt-verification:
   database-files:
     method: test
     level: part
-    shows: After either SQLite file is moved, the log names the file within 15 seconds without a health request. `/readyz` answers 503 while the file is away or replaced and 200 after the original file comes back.
+    shows: Move either SQLite file aside. The log shows its name within 15 seconds without a health request. `/readyz` answers 503 while the file is away or replaced and 200 after the original file comes back.
   built-in-service:
     method: test
     level: part

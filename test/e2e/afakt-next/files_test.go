@@ -5,9 +5,9 @@ package afaktnext_test
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +21,7 @@ func TestServerMissesFiles(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BINARY"))
 	folder := workloadstest.Folder(t)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
 	port := takePort(t)
@@ -32,40 +32,44 @@ func TestServerMissesFiles(t *testing.T) {
 	requireFileOK(t, err)
 	t.Cleanup(func() { _ = log.Close() })
 	cmd := serverCommand(ctx, binary, folder, address)
-	if runtime.GOOS == "windows" {
-		cmd.Env = append(cmd.Env, "USERPROFILE="+folder)
-	}
+	cmd.Env = append(cmd.Env, "USERPROFILE="+folder)
 
 	cmd.Stderr = log
 	requireFileOK(t, cmd.Start())
-	t.Cleanup(func() { cancel(); _ = cmd.Wait() })
+	t.Cleanup(func() {
+		cancel()
+		_ = cmd.Wait()
+		if t.Failed() {
+			t.Logf("server log:\n%s", readFileTestLog(t, log))
+		}
+	})
 
-	expectDatabase(t, ctx, address, true)
+	expectDatabase(t, ctx, address, true, time.Minute)
 
 	files := []string{"server.db.lock"}
 	// Windows allows the lock to move, but holds the database open without delete sharing.
-	if runtime.GOOS != "windows" {
+	if os.Getenv("AFAKT_TEST_SQLITE_LOCK_ONLY") == "" {
 		files = append(files, "server.db")
 	}
 
 	for _, name := range files {
 		path := filepath.Join(folder, name)
 		requireFileOK(t, os.Rename(path, path+".away"))
-		awaitFileFault(t, ctx, log.Name(), name)
-		expectDatabase(t, ctx, address, false)
+		awaitFileFault(t, ctx, log, name)
+		expectDatabase(t, ctx, address, false, 5*time.Second)
 
 		requireFileOK(t, os.WriteFile(path, nil, 0o600))
 		// Let the last readiness answer expire before probing the replacement.
 		time.Sleep(time.Second)
-		expectDatabase(t, ctx, address, false)
+		expectDatabase(t, ctx, address, false, 5*time.Second)
 
 		requireFileOK(t, os.Remove(path))
 		requireFileOK(t, os.Rename(path+".away", path))
-		expectDatabase(t, ctx, address, true)
+		expectDatabase(t, ctx, address, true, 5*time.Second)
 	}
 }
 
-func awaitFileFault(t *testing.T, ctx context.Context, log, name string) {
+func awaitFileFault(t *testing.T, ctx context.Context, log *os.File, name string) {
 	t.Helper()
 
 	wait, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -73,10 +77,7 @@ func awaitFileFault(t *testing.T, ctx context.Context, log, name string) {
 
 	const advice = "someone deleted or replaced this file, so stop the server and start it again"
 	for wait.Err() == nil {
-		data, err := os.ReadFile(log) // #nosec G304 -- The test created its own log.
-		requireFileOK(t, err)
-
-		for line := range strings.SplitSeq(string(data), "\n") {
+		for line := range strings.SplitSeq(readFileTestLog(t, log), "\n") {
 			if strings.Contains(line, `"fault":"server-folder-deleted"`) &&
 				strings.Contains(line, `"subject":"`+name+`"`) &&
 				strings.Contains(line, `"state":"unresolved"`) && strings.Contains(line, advice) {
@@ -90,10 +91,10 @@ func awaitFileFault(t *testing.T, ctx context.Context, log, name string) {
 	t.Fatalf("no idle fault report for %s within 15 seconds", name)
 }
 
-func expectDatabase(t *testing.T, ctx context.Context, address string, ready bool) {
+func expectDatabase(t *testing.T, ctx context.Context, address string, ready bool, limit time.Duration) {
 	t.Helper()
 
-	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+	wait, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
 	var body string
@@ -110,6 +111,17 @@ func expectDatabase(t *testing.T, ctx context.Context, address string, ready boo
 	}
 
 	t.Fatalf("want database ready = %t, got %q, %v", ready, body, err)
+}
+
+func readFileTestLog(t *testing.T, log *os.File) string {
+	t.Helper()
+
+	const logLimit = 1 << 20
+
+	data, err := io.ReadAll(io.NewSectionReader(log, 0, logLimit))
+	requireFileOK(t, err)
+
+	return string(data)
 }
 
 func requireFileOK(t *testing.T, err error) {

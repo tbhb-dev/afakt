@@ -43,11 +43,11 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 On a Mac and Linux, the server's database, its lock file, `link.sock`, and the history of the built-in Temporal are in one folder by default. On a Mac, the API's socket is there too. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
-`afakt-server-next` watches `server.db` and `server.db.lock` in its own data folder. The other files below describe the present server.
+`afakt-server-next` watches `server.db` and `server.db.lock` in its own data folder. The socket checks below apply to the present server.
 
 ## Effect
 
@@ -70,7 +70,7 @@ None. [The manual](../../../manual/reference/commands/afakt/afakt-server-start.1
 ## Detection
 
 - **`/readyz`** on the present server answers 503 at the next request, with `"database":false` for the database file or its lock file, `"socket":false` for the API socket, and `"model_socket":false` for [`link.sock`](model-socket-missing.md) when the server has a path for it and allows Unix sockets. It answers 200 again once the server's own file is back.
-- **`/readyz`** on `afakt-server-next` answers 503 with `"database":false` while either SQLite file is missing or a different file is in its place. It answers 200 when the original files are back and the other checks pass. An answer can be cached for one second. The end-to-end test moves and replaces each file in a running server. On Windows, it moves only the lock file because the open database cannot be moved.
+- **`/readyz`** on `afakt-server-next` answers 503 with `"database":false` while either SQLite file is missing or a different file is in its place. It answers 200 when the original files are back and the other checks pass. The server reuses each answer for one second. The end-to-end test moves and replaces each file in a running server. On Windows, the test moves the lock file. Windows prevents moves of the open database file.
 - **The log** has a line within 15 seconds, even if nobody asks `/readyz`. For the database files and `server.sock`, it has `server-folder-deleted`, the file's name, and `someone deleted or replaced this file, so stop the server and start it again`. For `link.sock`, it reports [`model-socket-missing`](model-socket-missing.md) instead. Another line with `ended` follows when the file is back.
 - **A command that needs the server,** such as `afakt llm profile create`, fails without the API socket. It says `No afakt server answers on this computer`, with the code `server-unreachable`, although the server still runs.
 
