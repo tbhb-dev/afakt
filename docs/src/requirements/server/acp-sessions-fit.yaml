@@ -17,6 +17,10 @@ x-afakt-relations:
     - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
     - "../../needs/keeps-running.yaml"
 x-afakt-verification:
+  shared-stream-appends:
+    method: test
+    level: part
+    shows: With the built-in NATS, 20 sessions can each append and read events in the same two streams.
   many-sessions:
     method: test
     level: part

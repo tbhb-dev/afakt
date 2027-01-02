@@ -18,11 +18,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/activities"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
+	transcripts "go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/temporal"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/workflows"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
@@ -84,6 +86,18 @@ func New(deps Deps) (*Module, error) {
 			Log: deps.Log,
 		},
 	}, nil
+}
+
+// SetUpTranscripts provisions the streams before the server accepts requests.
+func SetUpTranscripts(ctx context.Context, bus nats.Bus) error {
+	const streamTime = 5 * time.Second
+
+	limited, cancel := context.WithTimeout(ctx, streamTime)
+	defer cancel()
+
+	_, err := transcripts.Open(limited, bus)
+
+	return err
 }
 
 // Migrations returns the files that make the module's tables.

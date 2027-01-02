@@ -385,6 +385,10 @@ func registerAgents(
 	}
 
 	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
+	hooks.starts = append(hooks.starts, moduleStarter{
+		start: func(ctx context.Context) error { return agentsserver.SetUpTranscripts(ctx, deps.bus) },
+		stop:  nil,
+	})
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return nil

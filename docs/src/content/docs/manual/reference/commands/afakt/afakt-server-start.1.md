@@ -250,6 +250,8 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 `--nats-url URL`
 : Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `AFAKT_CONTENT`. In the bucket, the server also writes and reads objects. On its stream `OBJ_AFAKT_CONTENT`, it also creates consumers and purges messages. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
 
+  For [session transcripts](../../../../knowledge/rfcs/0031-acp-sessions/storage.md#shared-streams), the server needs rights to read, create, and update `AFAKT_SESSION_CONTROL` and `AFAKT_SESSION_OUTPUT`. A session delete needs permission to publish to `$JS.API.STREAM.PURGE.AFAKT_SESSION_CONTROL` and `$JS.API.STREAM.PURGE.AFAKT_SESSION_OUTPUT` and receive their replies. Each request targets that session's subject.
+
 `--no-user-config`
 : Skip the system and user configuration files.
 

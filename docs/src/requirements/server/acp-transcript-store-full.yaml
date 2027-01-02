@@ -15,6 +15,10 @@ x-afakt-relations:
     - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
+  full-stream-append:
+    method: test
+    level: part
+    shows: When an output stream with a small byte limit refuses a write, its earlier events remain readable and the control stream still accepts an event.
   full-stream:
     method: test
     level: part
