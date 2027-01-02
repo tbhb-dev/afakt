@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json/v2"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -27,13 +28,13 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 // model is the internal name that the host gives a model.
@@ -188,13 +189,12 @@ func (n oneName) Name(netip.Addr) (string, bool) { return string(n), true }
 func bootFiles(t *testing.T, folder string) tls.Certificate {
 	t.Helper()
 
-	identity, files, err := bootfiles.New("workload_01made0up")
-	if err != nil {
-		t.Fatal(err)
-	}
+	server := spiffetest.NewAuthority(t, "prod.example.com")
+	authority := &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate.Raw}
 
 	for name, data := range map[string][]byte{
-		guestcheck.AuthoritiesFile: files.Authorities, guestcheck.WorkloadIDFile: files.WorkloadID,
+		guestcheck.AuthoritiesFile: pem.EncodeToMemory(authority),
+		guestcheck.WorkloadIDFile:  []byte("spiffe://prod.example.com/workload/workload_01made0up\n"),
 	} {
 		err := os.WriteFile(filepath.Join(folder, name), data, 0o600)
 		if err != nil {
@@ -202,7 +202,7 @@ func bootFiles(t *testing.T, folder string) tls.Certificate {
 		}
 	}
 
-	return identity.Certificate
+	return *server.Workload(t, "workload_01made0up")
 }
 
 // rootfs is an image with the files that a container's spec needs.

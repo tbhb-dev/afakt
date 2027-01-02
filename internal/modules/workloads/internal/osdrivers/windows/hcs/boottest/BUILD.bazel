@@ -21,10 +21,10 @@ go_test(
     deps = select({
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/adapters/bootfiles",
             "//internal/modules/workloads/internal/adapters/cow",
             "//internal/modules/workloads/internal/adapters/guesttest",
             "//internal/modules/workloads/internal/adapters/imagedisk",
+            "//internal/modules/workloads/internal/adapters/supervisor/boottest",
             "//internal/modules/workloads/internal/adapters/vmprovider",
             "//internal/modules/workloads/internal/osdrivers/hypervisor",
             "//internal/modules/workloads/internal/osdrivers/vmfiles",

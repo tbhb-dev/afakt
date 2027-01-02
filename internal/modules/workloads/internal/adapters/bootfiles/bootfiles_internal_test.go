@@ -20,7 +20,9 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 // entry is one file of a cpio archive.
@@ -46,17 +48,22 @@ func check(t *testing.T, err error) {
 	}
 }
 
-const workload = "workload_01made0up"
+const (
+	workload = "workload_01made0up"
+	domain   = "prod.example.com"
+)
 
-func credentials(t *testing.T) (Identity, Guest) {
+// files makes a server's authority, and the boot files of the workload's guest from its bundle.
+func files(t *testing.T) (*spiffetest.Authority, Guest) {
 	t.Helper()
 
-	host, guest, err := New(workload)
-	if err != nil {
-		t.Fatal(err)
-	}
+	authority := spiffetest.NewAuthority(t, domain)
+	bundle := must(authority.Bundle(t).Marshal())
 
-	return host, guest
+	guest, err := New(domain, bundle, workload)
+	check(t, err)
+
+	return authority, guest
 }
 
 // unpack reads a "newc" archive, which has to end with its trailer. It returns
@@ -123,7 +130,7 @@ func gone(t *testing.T, paths ...string) {
 }
 
 // signIn is the handshake of the two ends, the guest's as it reads its boot files in folder.
-func signIn(t *testing.T, host Identity, folder string) error {
+func signIn(t *testing.T, host *tls.Certificate, folder string) error {
 	t.Helper()
 
 	trusted, err := guestcheck.Read(folder)
@@ -138,7 +145,7 @@ func signIn(t *testing.T, host Identity, folder string) error {
 	var config tls.Config
 
 	config.MinVersion, config.NextProtos = tls.VersionTLS13, []string{"h2"}
-	config.Certificates = []tls.Certificate{host.Certificate}
+	config.Certificates = []tls.Certificate{*host}
 
 	done := make(chan error, 1)
 
@@ -152,10 +159,10 @@ func signIn(t *testing.T, host Identity, folder string) error {
 func TestBootFiles(t *testing.T) {
 	t.Parallel()
 
-	host, guest := credentials(t)
+	authority, guest := files(t)
 	folder := t.TempDir()
 	source := file(t, folder, "initrd", []byte("image")) // 5 bytes
-	target := filepath.Join(folder, "initrd.signed")
+	target := filepath.Join(folder, "initrd.boot")
 
 	check(t, guest.WriteInitrd(source, target))
 
@@ -178,7 +185,7 @@ func TestBootFiles(t *testing.T) {
 			"guestconn/workload-id",
 			0o100600,
 			root,
-			"spiffe://boot.afakt.internal/workload/" + workload + "\n",
+			"spiffe://" + domain + "/workload/" + workload + "\n",
 		},
 	}
 
@@ -194,7 +201,7 @@ func TestBootFiles(t *testing.T) {
 		file(t, folder, found.name, []byte(found.data))
 	}
 
-	check(t, signIn(t, host, boot))
+	check(t, signIn(t, authority.Workload(t, workload), boot))
 
 	// Each file takes one page of the guest's folder in memory.
 	if len(guest.Authorities) > 4<<10 || len(guest.WorkloadID) > 4<<10 {
@@ -207,15 +214,15 @@ func TestBootFiles(t *testing.T) {
 func TestNoPrivateKey(t *testing.T) {
 	t.Parallel()
 
-	host, guest := credentials(t)
+	authority, guest := files(t)
 	folder := t.TempDir()
-	target := filepath.Join(folder, "initrd.signed")
+	target := filepath.Join(folder, "initrd.boot")
 
 	check(t, guest.WriteInitrd(file(t, folder, "initrd", nil), target))
 
 	written := must(os.ReadFile(filepath.Clean(target)))
 
-	key, ok := host.Certificate.PrivateKey.(*ecdsa.PrivateKey)
+	key, ok := authority.Workload(t, workload).PrivateKey.(*ecdsa.PrivateKey)
 	if !ok {
 		t.Fatal("not the key that the test knows")
 	}
@@ -234,83 +241,46 @@ func TestNoPrivateKey(t *testing.T) {
 	}
 }
 
-// hostAndAuthority are the certificates that one boot made.
-func hostAndAuthority(
-	t *testing.T,
-	host Identity,
-	guest Guest,
-) (x509.Certificate, x509.Certificate) {
-	t.Helper()
-
-	var leaf, root x509.Certificate
-
-	if len(host.Certificate.Certificate) != 1 {
-		t.Fatalf("%d certificates", len(host.Certificate.Certificate))
-	}
-
-	block, rest := pem.Decode(guest.Authorities)
-	if block == nil || len(rest) != 0 {
-		t.Fatal("not one authority")
-
-		return leaf, root
-	}
-
-	leaf = *must(x509.ParseCertificate(host.Certificate.Certificate[0]))
-	root = *must(x509.ParseCertificate(block.Bytes))
-
-	return leaf, root
-}
-
-// The host's certificate is for this workload and for servers, and the authority's key is another one.
-func TestOneCertificate(t *testing.T) {
+// The authorities are exactly the ones of the trust bundle.
+func TestAuthoritiesOfTheBundle(t *testing.T) {
 	t.Parallel()
 
-	host, guest := credentials(t)
-	leaf, root := hostAndAuthority(t, host, guest)
+	authority, guest := files(t)
 
-	if len(leaf.URIs) != 1 ||
-		leaf.URIs[0].String() != "spiffe://boot.afakt.internal/workload/"+workload ||
-		leaf.IsCA ||
-		!slices.Equal(leaf.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) {
-		t.Errorf(
-			"the host's certificate: %v, CA %v, uses %v",
-			leaf.URIs,
-			leaf.IsCA,
-			leaf.ExtKeyUsage,
-		)
-	}
-
-	if !root.IsCA || !root.MaxPathLenZero ||
-		bytes.Equal(root.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
-		t.Error("the authority can sign an authority, or its key is the host's")
-	}
-
-	// Each boot has an authority of its own.
-	_, another := credentials(t)
-	if bytes.Equal(another.Authorities, guest.Authorities) {
-		t.Error("two boots have one authority")
+	block, rest := pem.Decode(guest.Authorities)
+	if block == nil || len(rest) != 0 || !bytes.Equal(block.Bytes, authority.Certificate.Raw) {
+		t.Errorf("authorities: %s", guest.Authorities)
 	}
 }
 
 func TestNewRefuses(t *testing.T) {
 	t.Parallel()
 
+	bundle := must(spiffetest.NewAuthority(t, domain).Bundle(t).Marshal())
+
 	for _, id := range []string{"", "a/b", "a b", ".."} {
-		_, _, err := New(id)
-		if err == nil {
-			t.Errorf("certificates for the workload %q", id)
+		_, err := New(domain, bundle, id)
+		if !errors.Is(err, spiffe.ErrID) {
+			t.Errorf("boot files for the workload %q: %v", id, err)
 		}
+	}
+
+	_, errDomain := New("spiffe://"+domain, bundle, workload)
+	_, errBundle := New(domain, []byte("{}"), workload)
+
+	if !errors.Is(errDomain, spiffe.ErrID) || !errors.Is(errBundle, spiffe.ErrBundle) {
+		t.Errorf("a bad trust domain or bundle: %v, %v", errDomain, errBundle)
 	}
 }
 
 func TestWriteInitrdFails(t *testing.T) {
 	t.Parallel()
 
-	_, guest := credentials(t)
+	_, guest := files(t)
 	folder := t.TempDir()
 	source := file(t, folder, "initrd", []byte("image"))
 	taken := file(t, folder, "taken", []byte("kept"))
-	target := filepath.Join(folder, "initrd.signed")
+	target := filepath.Join(folder, "initrd.boot")
 
 	err := guest.WriteInitrd(source, taken)
 	if !errors.Is(err, fs.ErrExist) || string(must(os.ReadFile(filepath.Clean(taken)))) != "kept" {

@@ -53,7 +53,7 @@ const (
 )
 
 // machine describes a VM with a fresh scratch disk over the published files in
-// inputs, with an initrd that has the certificates of this boot. Without a workspace
+// inputs, with an initrd that has the boot files of this guest. Without a workspace
 // disk in work, the VM gets a blank one, which it formats as a workload's first boot
 // does. The image's disk stays in inputs, for all tests.
 func machine(
@@ -63,7 +63,7 @@ func machine(
 
 	dir, inputs := t.TempDir(), inputs(t)
 	base := filepath.Join(inputs, "base")
-	scratch, signed := filepath.Join(dir, "scratch"), filepath.Join(dir, "initrd.signed")
+	scratch, signed := filepath.Join(dir, "scratch"), filepath.Join(dir, "initrd.boot")
 
 	var workErr error
 
@@ -73,11 +73,11 @@ func machine(
 		workErr = errors.Join(os.WriteFile(work, nil, 0o600), os.Truncate(work, workSize))
 	}
 
-	host, credentials, err := bootfiles.New("workload_01boottest")
+	host, credentials := boottest.NewHost(t, "workload_01boottest")
 	cache, cacheErr := imagedisk.Open(filepath.Join(inputs, "images"))
 	image, imageErr := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "arm64", "")
 	image.WorkingDir = "/workspace" // Not the image's /go: the next boot reads these files.
-	err = errors.Join(err, workErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
+	err := errors.Join(workErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
 		os.Truncate(scratch, scratchSize),
 		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), signed))
 	if err != nil {

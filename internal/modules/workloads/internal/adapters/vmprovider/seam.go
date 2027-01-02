@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
@@ -41,6 +40,12 @@ type Session interface {
 	Close()
 }
 
+// Identity is what the host shows on the link to the guest of one boot.
+type Identity struct {
+	Certificate []byte       // DER, signed by the server.
+	Key         handover.Key // Cleared once the workload proxy has it.
+}
+
 // Boot is what a supervisor hands to [Supervise] once the machine has booted.
 type Boot struct {
 	ID         string
@@ -49,7 +54,7 @@ type Boot struct {
 	Access   handover.Access
 	Receipt  workloads.Receipt
 	Guest    net.Listener
-	Identity bootfiles.Identity
+	Identity Identity
 	Create   workloads.GuestContainer
 	// Input is the whole standard input of the main process, checked against
 	// Receipt.StdinContent. Without one there, the process has no input.

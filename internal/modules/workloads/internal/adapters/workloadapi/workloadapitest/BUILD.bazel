@@ -17,5 +17,6 @@ go_library(
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
+        "//sdk/go/workload",
     ],
 )

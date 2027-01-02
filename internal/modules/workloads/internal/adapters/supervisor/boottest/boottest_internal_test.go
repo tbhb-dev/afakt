@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"io"
@@ -15,7 +16,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 )
 
 var errStreamFailed = errors.New("stream failed")
@@ -94,24 +94,21 @@ func TestHelpers(t *testing.T) {
 func TestWorkloadID(t *testing.T) {
 	t.Parallel()
 
-	host, _, err := bootfiles.New("workload_01boottest")
-	if err != nil {
-		t.Fatal(err)
-	}
+	host, _ := NewHost(t, "workload_01boottest")
 
 	got, err := workloadID(host)
 	if err != nil || got != "workload_01boottest" {
 		t.Fatalf("workloadID = %q, %v; want workload_01boottest", got, err)
 	}
 
-	var empty bootfiles.Identity
+	var empty tls.Certificate
 
 	_, err = workloadID(empty)
 	if !errors.Is(err, errWorkloadID) {
 		t.Fatalf("empty workloadID = %v, want %v", err, errWorkloadID)
 	}
 
-	empty.Certificate.Certificate = [][]byte{[]byte("not-der")}
+	empty.Certificate = [][]byte{[]byte("not-der")}
 
 	_, err = workloadID(empty)
 	if err == nil {
@@ -131,7 +128,7 @@ func TestWorkloadID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	empty.Certificate.Certificate = [][]byte{der}
+	empty.Certificate = [][]byte{der}
 
 	_, err = workloadID(empty)
 	if !errors.Is(err, errWorkloadID) {

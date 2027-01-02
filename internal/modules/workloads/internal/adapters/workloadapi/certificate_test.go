@@ -4,6 +4,7 @@
 package workloadapi_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -45,6 +46,10 @@ func obtain(
 
 	der, key, err := client.Certificate(ctx, workloadID)
 	if err != nil {
+		if der != nil || key.Reveal() != nil {
+			t.Error("a certificate or a key came with the error")
+		}
+
 		return none, err
 	}
 
@@ -107,10 +112,17 @@ func TestWrongCertificateRefused(t *testing.T) {
 	t.Parallel()
 
 	stranger := spiffetest.NewAuthority(t, workloadapitest.Domain).Workload(t, mine)
+	// Its URI doesn't parse, and the parser's error quotes it.
+	unreadable := new(tls.Certificate)
+	unreadable.Certificate = [][]byte{
+		bytes.Replace(stranger.Certificate[0], []byte("spiffe:"), []byte(":piffe:"), 1),
+	}
+
 	for name, body := range map[string]string{
-		"nothing":  `{}`,
-		"not JSON": `certificate`,
-		"stranger": `{"certificate":` + quoted(stranger) + `}`,
+		"nothing":    `{}`,
+		"not JSON":   `certificate`,
+		"stranger":   `{"certificate":` + quoted(stranger) + `}`,
+		"unreadable": `{"certificate":` + quoted(unreadable) + `}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -119,10 +131,15 @@ func TestWrongCertificateRefused(t *testing.T) {
 				_, _ = io.WriteString(writer, body)
 			}}
 
-			got, err := obtain(t, workloadapitest.Serve(t, handler), mine)
-			if !errors.Is(err, workloadapi.ErrIssued) || got.PrivateKey != nil {
+			access := workloadapitest.Serve(t, handler)
+
+			got, err := obtain(t, access, mine)
+			if !errors.Is(err, workloadapi.ErrIssued) || got.PrivateKey != nil ||
+				strings.Contains(err.Error(), "piffe:") {
 				t.Fatalf("got %v", err)
 			}
+
+			saysNothingSecret(t, access, err)
 		})
 	}
 }

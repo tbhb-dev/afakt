@@ -11,31 +11,27 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
-// signedMachine is the machine to boot, with the certificates of this boot, in
-// the files that the hypervisor takes. The caller ends with [discardSigned].
-func (plan boot) signedMachine(
-	ctx context.Context,
-) (workloads.Machine, bootfiles.Identity, error) {
-	var none bootfiles.Identity
-
+// bootMachine is the machine to boot, with the boot files of this boot's guest, in
+// the files that the hypervisor takes. The caller ends with [discardBootInitrd].
+func (plan boot) bootMachine(
+	ctx context.Context, access handover.Access,
+) (workloads.Machine, error) {
 	spec, err := plan.machine(ctx)
 	if err != nil {
-		return spec, none, err
+		return spec, err
 	}
 
-	identity, err := sign(&spec, plan.Spec.Labels[idLabel])
+	err = addBootFiles(&spec, access, plan.Spec.Labels[idLabel])
 	if err != nil {
-		return spec, none, err
+		return spec, err
 	}
 
 	spec, err = plan.files.Give(spec, filepath.Join(bootDir, vmDir))
-	if err != nil {
-		return spec, none, errors.Join(err)
-	}
 
-	return spec, identity, nil
+	return spec, errors.Join(err)
 }
 
 // machine makes the workload's disks and describes the VM to boot.
@@ -73,16 +69,16 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 	}, nil
 }
 
-// sign gives the machine an initramfs with new certificates for this boot of the
-// workload with this ID, and returns the host's identity for them.
-func sign(spec *workloads.Machine, workloadID string) (bootfiles.Identity, error) {
-	identity, files, err := bootfiles.New(workloadID)
+// addBootFiles gives the machine an initramfs with what the guest of the workload
+// with this ID needs to know its host: the authorities that access has, and the ID.
+func addBootFiles(spec *workloads.Machine, access handover.Access, workloadID string) error {
+	files, err := bootfiles.New(access.TrustDomain, access.TrustBundle, workloadID)
 	if err != nil {
-		return bootfiles.Identity{}, errors.Join(err)
+		return errors.Join(err)
 	}
 
 	// An offline workload has no folder yet.
-	target := filepath.Join(bootDir, signedInitrd)
+	target := filepath.Join(bootDir, bootInitrd)
 
 	err = os.MkdirAll(bootDir, privateDir)
 	if err == nil {
@@ -91,5 +87,5 @@ func sign(spec *workloads.Machine, workloadID string) (bootfiles.Identity, error
 
 	spec.Initrd = target
 
-	return identity, errors.Join(err)
+	return errors.Join(err)
 }
