@@ -17,4 +17,4 @@ x-afakt-verification:
   initialize-over-stdio:
     method: test
     level: part
-    shows: On Linux amd64 and arm64, each endpoint in the agents image returns its pinned version in a successful reply to `initialize` over standard input and output with networking disabled.
+    shows: On Linux amd64 and arm64, each endpoint in the agents image returns its pinned version in a successful reply to `initialize` over standard input and output with networking off.
