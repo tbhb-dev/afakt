@@ -136,7 +136,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.
 - **A failed step ends the supervisor,** and what it had started. The worker reports the step.
 - **After the boot, the guest has 30 seconds** to introduce itself.
-- **When the server asks for live standard input,** the worker saves that choice in the claim receipt. The supervisor starts the main process with [its standard input open](../../../../../../requirements/supervisor/live-main-input.yaml) for the session.
+- **For live standard input,** the worker records the flag in the claim receipt. The supervisor starts the main process with [standard input open](../../../../../../requirements/supervisor/live-main-input.yaml) for the session.
 - **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker takes it for a workload, it sends the ID and the spec through the control socket. The supervisor does steps 8 and 10 then, and the worker prepares the disks for it to attach.
 - **A later instance of a workload starts the same way,** with a new supervisor and the same lasting disks (proposed). If it fails before the main process ran, the supervisor writes a [record](#end) with the reason. The workload then [tries again](instances.md#starting-and-stopping).
 
