@@ -33,15 +33,19 @@ const (
 // sockets is a listener of the sockets that a test connected, in the place of a supervisor.
 type sockets struct {
 	connected chan net.Conn
+	accepting chan struct{}
 	closed    chan struct{}
 }
 
 func (s sockets) Accept() (net.Conn, error) {
-	select {
-	case conn := <-s.connected:
-		return conn, nil
-	case <-s.closed:
-		return nil, net.ErrClosed
+	for {
+		select {
+		case conn := <-s.connected:
+			return conn, nil
+		case s.accepting <- struct{}{}:
+		case <-s.closed:
+			return nil, net.ErrClosed
+		}
 	}
 }
 
@@ -82,8 +86,12 @@ func newWorld(t *testing.T) *world {
 		link: serverlink.New(serverlink.Config{
 			Clock: clock, Log: slog.New(slog.DiscardHandler),
 		}),
-		server:  serverlinktest.NewServer(t, authority.Server(t)),
-		sockets: sockets{connected: make(chan net.Conn), closed: make(chan struct{})},
+		server: serverlinktest.NewServer(t, authority.Server(t)),
+		sockets: sockets{
+			connected: make(chan net.Conn),
+			accepting: make(chan struct{}),
+			closed:    make(chan struct{}),
+		},
 		address: make(chan string, 1), stop: stop, served: make(chan struct{}),
 	}
 	made.address <- made.server.Address
@@ -695,6 +703,42 @@ func TestASilentConnectionIsDropped(t *testing.T) {
 
 	world.send(request(t))
 	world.awaitAsk("after a silent connection")
+}
+
+// A compressed answer arrives with its bytes and its Content-Encoding. Go's transport would unpack it, and drop the
+// header, if the link let it ask for gzip itself.
+func TestACompressedAnswerStaysCompressed(t *testing.T) {
+	t.Parallel()
+
+	const packed = "\x1f\x8b, which isn't a whole gzip stream"
+
+	world := newWorld(t)
+	go world.supervise()
+
+	world.server.Answer(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Encoding", "gzip")
+
+		if asked := request.Header.Get("Accept-Encoding"); asked != "" {
+			t.Errorf("the link asked for %q itself", asked)
+		}
+
+		_, _ = io.WriteString(writer, packed)
+	})
+	world.replace(world.access("token"))
+
+	response, err := world.link.Client(spiffe.ServiceLLM).RoundTrip(request(t))
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil || string(body) != packed || response.Header.Get("Content-Encoding") != "gzip" {
+		t.Errorf("got %q with %v, %v", body, response.Header, err)
+	}
 }
 
 // The end of the link ends a handshake that hangs, and every request that waits.

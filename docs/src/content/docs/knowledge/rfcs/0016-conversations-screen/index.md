@@ -110,7 +110,7 @@ These parts have to exist first, in this order:
 
 1. **Workloads that the server starts and ends.** The first build run needs the same.
 2. **An empty workspace,** for a conversation without a repository.
-3. **The conversation in the database,** with the API's routes to create, list, read, send, and stop. Its transcript goes into a stream of its own in JetStream, as the [design of sessions](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) says.
+3. **The conversation in the database,** with the API's routes to create, list, read, send, and stop. Its transcript goes into the JetStream streams that all sessions share, as the [design of sessions](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) says.
 4. **The owner of the agent's session in the server.** It speaks the Agent Client Protocol (ACP) with the agent, and stores each update before a viewer gets it. In trials with Claude Code and Codex, another process took over as the owner without a gap in the transcript. Nobody has restarted the whole server in such a trial.
 5. **Files that stay when a workload is idle.** The next launch needs the workspace, and the home folder with the agent's own session files. In a trial, Claude Code went on with its session in a new virtual machine that got both from a saved disk. Codex, `agy`, and afakt's own workloads still need such a trial.
 6. **A [sign-in for the browser](../0022-passkeys-and-oauth/index.md).** The web UI can't change anything today, and sending a message is a change.
@@ -166,7 +166,7 @@ These drafts come with this RFC:
 - [A conversation hears how its work ended](../../../../../requirements/server/conversation-hears-the-end.yaml).
 - [A question can't scroll out of sight](../../../../../requirements/server/conversation-attention.yaml).
 
-Approved ones already cover [the order of messages](../../../../../requirements/server/messages-in-order.yaml), [a transcript without gaps](../../../../../requirements/server/transcript-without-gaps.yaml), and [an interrupted turn](../../../../../requirements/server/interrupted-turn.yaml).
+Approved ones already cover [the order of messages](../../../../../requirements/server/messages-in-order.yaml) and [a transcript without gaps](../../../../../requirements/server/transcript-without-gaps.yaml). Another draft covers [an interrupted turn](../../../../../requirements/server/interrupted-turn.yaml).
 
 A fault gets its page once there's code to handle it:
 

@@ -44,12 +44,17 @@ var (
 func contentError(action string, err error) error {
 	cause := workloads.ErrContentStoreUnavailable
 
-	refused, ok := errors.AsType[*jetstream.APIError](err)
-	if ok && refused.ErrorCode == storeFailed && strings.Contains(refused.Description, noRoom) {
+	if isStoreFull(err) {
 		cause = workloads.ErrContentStoreFull
 	}
 
 	return fmt.Errorf("%w: %w", cause, busnats.StreamError(action, err))
+}
+
+func isStoreFull(err error) bool {
+	refused, ok := errors.AsType[*jetstream.APIError](err)
+
+	return ok && refused.ErrorCode == storeFailed && strings.Contains(refused.Description, noRoom)
 }
 
 // Put stores data as a new object, and returns its NUID.

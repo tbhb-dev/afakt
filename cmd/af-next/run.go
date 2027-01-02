@@ -14,9 +14,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	identityaf "go.tbhb.dev/afakt/internal/modules/identity/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/program"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
@@ -24,7 +26,18 @@ var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
 // signalDelay bounds the wait for the signal that killed Git to reach af.
 const signalDelay = time.Second
 
+// outputPrefix starts the variable that selects the output format. The images' af is the
+// present af, so its build sets AFAKT_, and this -next program shares no variable with it.
+// The switch renames AFAKT_NEXT_ to AFAKT_, which makes this unneeded.
+//
+//nolint:gochecknoglobals // The build of the images' af sets it with x_defs.
+var outputPrefix = serverclient.EnvPrefix
+
 func run(ctx context.Context, process cli.Process) int {
+	return runWithRemote(ctx, process, identityaf.Remote(ctx, process.LookupEnv))
+}
+
+func runWithRemote(ctx context.Context, process cli.Process, load func() (sdk.Config, error)) int {
 	if process.Version == "" {
 		process.Version = "dev"
 	}
@@ -42,6 +55,9 @@ func run(ctx context.Context, process cli.Process) int {
 
 	root, flags, mode := newRoot(process)
 	server := serverclient.New(process, root.PersistentFlags())
+	server.UseRemote(load)
+
+	defer server.Close()
 
 	err = registerModules(root, process, flags, mode, server)
 	if err != nil {
@@ -115,7 +131,7 @@ func newRoot(
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	flags := cli.RegisterOutputFlags(root, serverclient.EnvPrefix)
+	flags := cli.RegisterOutputFlags(root, outputPrefix)
 	serverclient.AddFlags(root.PersistentFlags())
 
 	mode := sync.OnceValues(func() (cli.OutputMode, error) {

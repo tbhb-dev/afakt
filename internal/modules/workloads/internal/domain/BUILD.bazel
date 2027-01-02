@@ -24,6 +24,7 @@ go_library(
         "instance_reserve.go",
         "instance_stop.go",
         "instance_vouch.go",
+        "log.go",
         "log_entry.go",
         "log_jsonl.go",
         "output_live.go",

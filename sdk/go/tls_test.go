@@ -191,6 +191,27 @@ func TestTLSKeepsOneHTTP2Connection(t *testing.T) {
 	t.Error("the idle connection stayed")
 }
 
+func TestTLSClientRefusesAnotherAddress(t *testing.T) {
+	t.Parallel()
+
+	server, other := overTLS(t, ok), overTLS(t, ok)
+	through := client(server.address, server.trust)
+
+	defer through.CloseIdleConnections()
+
+	response, err := through.Do(nil)
+	if err == nil {
+		_ = response.Body.Close()
+
+		t.Error("the client accepted a missing request")
+	}
+
+	_, err = ask(t, through, http.MethodGet, other.address, "")
+	if !errors.Is(err, sdk.ErrUnreachable) || len(other.seen()) != 0 {
+		t.Errorf("another address received %d requests, client error %v", len(other.seen()), err)
+	}
+}
+
 func TestTLSFollowsNoRedirect(t *testing.T) {
 	t.Parallel()
 

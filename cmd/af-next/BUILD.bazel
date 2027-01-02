@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_binary", "go_cross_binary", "go_library", "go_test")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
@@ -10,11 +11,31 @@ repo_files()
 go_binary(
     name = "af-next",
     embed = [":af-next_lib"],
-    pure = "on",
-    static = "on",
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    static = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     tags = ["go-lint"],
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# The images' af. It reads AFAKT_OUTPUT as the present af does, until the switch renames
+# AFAKT_NEXT_ to AFAKT_ and makes this target unneeded.
+go_binary(
+    name = "af",
+    embed = [":af-next_lib"],
+    pure = "on",
+    static = "on",
+    visibility = ["//test/e2e/af:__pkg__"],
+    x_defs = {
+        "main.outputPrefix": "AFAKT_",
+        "main.version": "{BUILD_EMBED_LABEL}",
+    },
 )
 
 go_library(
@@ -28,12 +49,15 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//internal/modules/agents/af",
+        "//internal/modules/forge/af",
+        "//internal/modules/identity/af",
         "//internal/modules/knowledge/af",
         "//internal/modules/workloads/af",
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/program",
+        "//sdk/go",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -44,6 +68,7 @@ go_test(
         "agent_test.go",
         "main_test.go",
         "process_test.go",
+        "remote_test.go",
         "server_test.go",
         "sibling_test.go",
     ],
@@ -55,13 +80,19 @@ go_test(
     env = {"AF_NEXT_TEST_BIN": "$(rootpath :af-next)"},
     rundir = ".",
     deps = [
+        "//internal/modules/identity",
+        "//internal/modules/identity/af",
+        "//internal/platform/atomicfile",
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
         "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/process",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
         "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
+        "//sdk/go",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],
 )
@@ -89,6 +120,34 @@ linked_test(
         "go.tbhb.dev/afakt/internal/support/",
         "go.temporal.io/",
         "modernc.org/",
-        "runtime/cgo",
-    ],
+    ] + select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["runtime/cgo"],
+    }),
 )
+
+[
+    go_cross_binary(
+        name = "af_" + arch,
+        platform = "@rules_go//go/toolchain:linux_" + cpu,
+        target = ":af",
+    )
+    for arch, cpu in [
+        ("amd64", "amd64"),
+        ("arm64_v8", "arm64"),
+    ]
+]
+
+[
+    pkg_tar(
+        name = "layer_" + arch,
+        files = {":af_" + arch: "usr/local/bin/af"},
+        mode = "0755",
+        owner = "0.0",
+        visibility = ["//images:__subpackages__"],
+    )
+    for arch in [
+        "amd64",
+        "arm64_v8",
+    ]
+]

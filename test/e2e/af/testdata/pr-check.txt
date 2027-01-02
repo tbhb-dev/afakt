@@ -31,6 +31,18 @@ exec git commit -q -m big
 af pr check --base HEAD~1 --hook --plain
 stdout '^PASS size\ncode 0 of 400 lines\nraw  0 of 1500 lines\nPR_SIZE_EXEMPT leaves out 1 file\n'
 
+# AFAKT_OUTPUT sets the format for an agent too, and refuses a format that it doesn't know.
+env AI_AGENT=1
+env AFAKT_OUTPUT=plain
+af pr check --base HEAD~1 --hook
+stdout '^PASS size\n'
+env AFAKT_OUTPUT=xml
+! af pr check --base HEAD~1 --hook
+! stdout .
+stderr 'AFAKT_OUTPUT: output format must be human, plain or json'
+env AI_AGENT=
+env AFAKT_OUTPUT=
+
 ! af pr check --base missing --plain
 ! stdout .
 stderr '--base'

@@ -7,6 +7,7 @@ version = 1
 path = [
   "go.mod",
   "internal/**/testdata/fuzz/**",
+  "pdk/go/**/testdata/fuzz/**",
   "internal/app/llmgateway/testdata/*.http",
   "internal/modules/models/internal/app/testdata/*.http",
   "internal/driver/*/folders/testdata/matrix.txt",
@@ -14,6 +15,7 @@ path = [
   "images/kernel/production.der",
   "images/kernel/production.pem",
   "design/**",
+  "docs/packages/starlight-d2/Content.astro",
   "web/**",
   "package.json",
   "pnpm-lock.yaml",

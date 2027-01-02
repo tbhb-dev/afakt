@@ -145,7 +145,14 @@ func otherVersion(ctx context.Context, server Requester, own string) string {
 		return ""
 	}
 
-	response, err := client.GetStatus(ctx)
+	remote := strings.HasPrefix(server.URL(), "https://")
+	read := client.GetStatus
+
+	if remote {
+		read = client.GetVersion
+	}
+
+	response, err := read(ctx)
 	if err != nil {
 		return ""
 	}
@@ -157,11 +164,11 @@ func otherVersion(ctx context.Context, server Requester, own string) string {
 		return ""
 	}
 
-	return compare(own, response.StatusCode, raw)
+	return compare(own, response.StatusCode, raw, remote)
 }
 
 // compare is otherVersion for the answer of the server.
-func compare(own string, status int, raw []byte) string {
+func compare(own string, status int, raw []byte, remote bool) string {
 	var server struct {
 		Version string `json:"version"`
 		PID     int    `json:"pid"`
@@ -169,7 +176,8 @@ func compare(own string, status int, raw []byte) string {
 
 	// This accepts unknown fields, because a newer server can have more of them.
 	err := json.Unmarshal(raw, &server)
-	if err != nil || status != http.StatusOK || server.PID <= 0 || server.Version == own {
+	if err != nil || status != http.StatusOK || !remote && server.PID <= 0 ||
+		server.Version == own {
 		return ""
 	}
 

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -96,7 +97,7 @@ func TestCreateAFToken(t *testing.T) {
 	world.holds(t, 1, token)
 
 	record := tokenRecord(actions.AFTokenCreated(), token)
-	if got := world.log.Records(); !slices.Equal(got, []audit.Record{record}) {
+	if got := world.log.Records(); !reflect.DeepEqual(got, []audit.Record{record}) {
 		t.Errorf("the audit records: %+v", got)
 	}
 }
@@ -176,7 +177,7 @@ func TestDeleteAFToken(t *testing.T) {
 	world.holds(t, 4, used)
 
 	want := tokenRecord(actions.AFTokenDeleted(), unused)
-	if got := world.log.Records(); got[len(got)-1] != want {
+	if got := world.log.Records(); !reflect.DeepEqual(got[len(got)-1], want) {
 		t.Errorf("the record of the deletion: %+v", got[len(got)-1])
 	}
 }

@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb9jn28nfz7vq33s7ee5jn0v
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the disk of the built-in NATS has less than 10 GiB free
+  system: server
+  shall: refuse new Agent Client Protocol (ACP) launches, make each running one wait and say why, and remove nothing that's stored
+x-afakt-reason: A full disk stops the whole server, and an agent's record must not go to make room.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  low-disk:
+    method: test
+    level: part
+    shows: With the free room under the floor, a new task gets `TranscriptDiskLow`, and a running one waits with `WaitingForTranscriptStore`. The running one goes through the bridge in the guest, with enough waiting output to fill its 16 MiB replay buffer. After the room comes back, its transcript goes on without a gap.

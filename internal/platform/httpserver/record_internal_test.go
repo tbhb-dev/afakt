@@ -21,6 +21,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
@@ -201,7 +202,7 @@ func (hijackable) Hijack() (net.Conn, *bufio.ReadWriter, error) { return nil, ni
 
 // A switch of protocols records 101, with or without a call of WriteHeader, and a stream
 // that the server aborts records a failure. The histogram of durations has the same labels
-// as the span.
+// as the span. Both contain only the expected attributes when the request claims an agent.
 func TestRecordEnd(t *testing.T) {
 	t.Parallel()
 
@@ -232,20 +233,27 @@ func TestRecordEnd(t *testing.T) {
 			mux := http.NewServeMux()
 			mux.Handle("GET /", row.handler)
 
-			server := New(slog.New(slog.DiscardHandler), mux, Options{
-				Caller: func(*http.Request) (Caller, error) { return Caller{}, nil },
+			log := new(logs)
+			server := New(slog.New(slog.NewJSONHandler(log, nil)), mux, Options{
+				Caller:      func(*http.Request) (Caller, error) { return Caller{}, nil },
+				AgentSource: agentheader.Client,
 				Record: telemetry.NewHTTP(
 					sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
 					sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
 				),
 			})
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			request.Header.Set(agentheader.Name, codexClaim+";session=test-session")
 
 			func() {
 				defer func() { _ = recover() }() // An aborted answer panics.
 
-				server.serve(hijackable{httptest.NewRecorder()},
-					httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+				server.serve(hijackable{httptest.NewRecorder()}, request)
 			}()
+
+			if !strings.Contains(log.String(), `"agent.harness":"codex"`) {
+				t.Errorf("the completion log has no claim: %s", log)
+			}
 
 			made := recorded{server: server, spans: spans, log: nil}
 			made.wantSpan(t, "GET / "+row.want)

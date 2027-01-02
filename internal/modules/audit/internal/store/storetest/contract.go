@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -60,6 +61,7 @@ func Run(t *testing.T, postgres bool, open Open) {
 		"says whether it has a record":                checkHas,
 		"logs through the registry":                   checkRegistry,
 		"keeps the records of identities":             checkIdentities,
+		"keeps request claims with the change":        checkClaims,
 		"keeps no secret in a record of an identity":  checkIdentityValues,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -166,13 +168,21 @@ func (w world) records(t *testing.T) []audit.Record {
 func (w world) left(t *testing.T, changes int, want ...audit.Record) {
 	t.Helper()
 
-	if got := w.records(t); !slices.Equal(got, want) {
+	if got := w.records(t); !sameRecords(got, want) {
 		t.Errorf("the log has %+v, want %+v", got, want)
 	}
 
 	if got := w.count(t, "SELECT count(*) FROM changes"); got != changes {
 		t.Errorf("%d changes, want %d", got, changes)
 	}
+}
+
+func sameRecords(got, want []audit.Record) bool {
+	return slices.EqualFunc(
+		got,
+		want,
+		func(a, b audit.Record) bool { return reflect.DeepEqual(a, b) },
+	)
 }
 
 // pool runs work with the pool, outside any transaction.

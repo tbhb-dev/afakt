@@ -53,16 +53,18 @@ Usage:
   af [command]
 
 Available Commands:
-  agent       Check agent actions
+  agent       Run agents and read their results
   kb          Check and query the knowledge base
   pr          Check pull requests
   version     Print the af version
+  workload    Manage workloads
 
 Flags:
       --format string   Output format (human, plain, json)
   -h, --help            help for af
       --json            Write JSON
       --plain           Write plain text
+      --socket string   Absolute path of the server's Unix socket (or set AFAKT_NEXT_SOCKET)
   -v, --version         version for af
 
 Use "af [command] --help" for more information about a command.
