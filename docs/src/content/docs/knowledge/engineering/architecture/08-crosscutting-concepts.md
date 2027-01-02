@@ -144,3 +144,38 @@ Database columns are `snake_case`. A name whose unit isn't clear ends with the u
 - Running workload supervisors keep their build until their workload ends.
 - A new server version [replaces open Workload workflows](workloads/scheduling.md#updates). For the other workflows, CI replays recorded histories against each build.
 - Database migrations move forward and never roll back.
+
+## Evidence for shared command kinds
+
+The historical snapshot below accompanied the [draft on shared command kinds](../../rfcs/0028-command-kinds/index.md). Its source is [the original draft in PR 3442](https://github.com/tbhb-dev/afakt/pull/3442/commits/eaecb144b8c83c04c6891fef11d80545ec7b9815), whose parent commit is `6a8f87d24`.
+
+### afakt command families
+
+The original inspection looked at `internal/cmd/`, `internal/modules/`, and the command pages, and used [RFC 0003](../../rfcs/0003-workload-commands/index.md) and [RFC 0026](../../rfcs/0026-agent-commands/index.md) for proposed commands.
+
+| Kind | Examples inspected | Differences recorded |
+| --- | --- | --- |
+| `list` | Workloads, workers, worker tokens, agent runs, and `af kb query` | The newer workload command used a 30-row default, a cap of 100, and `--after`. Worker lists used 30 and sliced locally without the cap. The agent proposal used 20. The legacy workload command offered `-q` for IDs. |
+| `view` | Workloads, secrets, agent runs, and config | Config used `show` in a stub. The legacy workload command hid the command line behind `--show-command`. The draft secret view listed only `--json`. |
+| `create` | Workloads, secrets, LLM profiles, and worker tokens | Some writes defaulted to JSON in agent mode. Text ranged from a bare ID to a block to paste. Some commands printed a sentence. Preview and retry support varied. |
+| `update` and state changes | Secret update and rotation, worker `label`, `cordon`, `uncordon`, and `join` | The secret drafts offered previews and JSON. Worker state changes lacked both. Join could prompt and used `--yes`. |
+| `delete` | Workloads, worker tokens, workers, secrets, and agent runs | Workers used `remove`. Its preview reported a blocked removal with exit `0`. The worker token command returned `1`. Legacy workload delete lacked a preview. |
+| `stop` | Workloads and agent runs | Workload stop ignored `--json` for its result. The agent proposal returned `0` if the run had already ended. |
+| Attached execution | Workload run, exec, shell, and attach | Legacy exec and shell used `1` for afakt failures, while the workload proposal specified `125`. The newer run lacked `-t` and `--rm` in the inspected snapshot. |
+| Async submission | Agent run | The inspected command defaulted to JSON in agent mode, without an agent ID, a wait hint, or a retry. The agent proposal used a bare launch ID by default, an idempotency key, and a wait hint. |
+| `logs` | Workloads and agent runs | Workload logs were unbounded and offered `--follow`. The agent proposal defined one bounded read with `--tail`, `--offset`, `--max-bytes`, and `--json`. |
+| `events` and `wait` | Agent proposals | Events used cursors and bounded reads. Wait accepted 1 to 100 IDs. It offered `--any` and `--timeout` and could report states on a failed exit. |
+| `result` and `diff` | Agent runs and a planned workload diff | Agent result split streams in text and exited `0` only on success. The snapshot lacked the proposed diff. |
+| `check` | Knowledge base, pull requests, config, and installer | Knowledge base and pull request checks used different hook flags. The installer returned `100` when an update was available. |
+
+### Other command-line tools
+
+The original comparison inspected help for Docker 29.9.0 and GitHub's `gh` 2.103.3, including the exit codes for `gh`. It also used the Kubernetes command reference. [Docker command reference](https://docs.docker.com/reference/cli/docker/), [GitHub command manual](https://cli.github.com/manual/), and [Kubernetes command reference](https://kubernetes.io/docs/reference/kubectl/generated/)
+
+| Tool | What the inspection found | Relevance to afakt |
+| --- | --- | --- |
+| Docker | Management groups share `ls`, filters, `--format`, `--quiet`, and `--no-trunc`. Logs offer `--tail` and `--follow`, with a default tail of all lines. Events stream by default. Remove takes `--force`. Stop offers signal and timeout controls. | Workloads already use Docker's execution verbs. Bounded snapshots and fixed JSON schemas serve agents with smaller reads than unbounded logs or default event streams. |
+| Kubernetes | `kubectl` uses verb-first commands, selectors, output formats, chunking, and separate client and server dry runs. Logs offer line and byte limits and `--follow`. Events offer `--watch`. | Shared flags, server validation, and separate names for following logs and watching state let callers reuse the same options across groups. |
+| GitHub (`gh`) | `gh` repeats `list`, `view`, `create`, and `delete` across groups. It uses a default list limit of 30, named filters, and exit classes `0`, `1`, `2`, and `4`. JSON takes caller-selected fields. Previewing a new pull request can still push Git changes. | The recurring verbs and shared exit classes are useful precedents. In afakt, a preview doesn't write. Each command defines its JSON schema. |
+
+The original draft cites source and help inspection. It doesn't report trials with a live afakt server or agent sessions.
