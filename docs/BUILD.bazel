@@ -210,6 +210,7 @@ d2_images(
         "src/content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/architecture.d2": [
             "src/content/docs/knowledge/engineering/data-flow.d2",
         ],
+        "src/content/docs/knowledge/rfcs/0033-harness-telemetry/path.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
         "src/content/docs/knowledge/rfcs/0030-output-streaming/path.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
         "src/content/docs/knowledge/rfcs/0031-acp-sessions/data-flow.d2": [
             "src/content/docs/knowledge/engineering/data-flow.d2",
