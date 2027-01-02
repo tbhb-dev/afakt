@@ -15,8 +15,8 @@ import (
 
 const agentPrefix = "agent"
 
-// InsertTask records a queued task with its first launch, which the database has
-// already. It runs in the caller's transaction, and fails without one.
+// InsertTask records a queued task with its first launch, which [Store.InsertLaunch] has
+// recorded. It runs in the caller's transaction, and fails without one.
 func (s Store) InsertTask(ctx context.Context, task agents.Task) error {
 	key, keyErr := s.db.ID(agentPrefix, task.AgentID)
 	project, projectErr := s.db.ID(projectPrefix, task.ProjectID)
@@ -93,11 +93,11 @@ func (s Store) GetTask(ctx context.Context, projectID, agentID string) (agents.T
 	return task, nil
 }
 
-// EndTask ends a task, in the caller's transaction, and fails without one. It returns
-// true only for the call that ended the task. A later one changes nothing and returns
-// false, so a caller can act on the end once.
+// EndTask ends the task whose newest launch is end's, in the caller's transaction, and
+// fails without one. It returns true only for the call that ended the task. Otherwise,
+// no open task has that launch as its newest, and nothing changes.
 func (s Store) EndTask(ctx context.Context, end agents.TaskEnd) (bool, error) {
-	key, err := s.db.ID(agentPrefix, end.AgentID)
+	launch, err := s.db.ID(launchPrefix, end.LaunchID)
 	if err != nil {
 		return false, fmt.Errorf("end agent task: %w", err)
 	}
@@ -111,24 +111,17 @@ func (s Store) EndTask(ctx context.Context, end agents.TaskEnd) (bool, error) {
 	// finds no task that's still open.
 	statement := `UPDATE agent_tasks SET state=$1, outcome=$2, reason=$3, exit_code=$4,
 		ended_at=` + s.db.Now() + `, updated_at=` + s.db.Now() + `
-		WHERE id=$5 AND state<>$1 RETURNING id`
+		WHERE newest_agent_launch_id=$5 AND state<>$1 RETURNING id`
 
 	err = database.WriteOne(transaction.QueryRowContext(ctx, statement, string(agents.TaskEnded),
-		string(end.Outcome), database.Optional(end.Reason), end.ExitCode, key), sql.ErrNoRows)
+		string(end.Outcome), database.Optional(end.Reason), end.ExitCode, launch), sql.ErrNoRows)
 
 	switch {
-	case err == nil:
-		return true, nil
-	case !errors.Is(err, sql.ErrNoRows):
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
 		return false, fmt.Errorf("end agent task: %w", err)
 	}
 
-	// The task had ended already, or there's none.
-	err = database.WriteOne(transaction.QueryRowContext(ctx,
-		`SELECT id FROM agent_tasks WHERE id=$1`, key), agents.ErrTaskNotFound)
-	if err != nil {
-		return false, fmt.Errorf("end agent task: %w", err)
-	}
-
-	return false, nil
+	return true, nil
 }
