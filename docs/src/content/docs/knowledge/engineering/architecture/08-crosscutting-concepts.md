@@ -70,7 +70,7 @@ Every writer that could keep running after its authority ends has a number that 
 | A worker's control number | Which claims and stops a report covers. |
 | Connection generation (proposed) | An older copy of a worker-server connection or supervisor-server connection. Compare-and-set in the connection registry. |
 
-Transcript appends also include the stream's expected last sequence and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
+Transcript appends also include the expected last sequence of the session's subject and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
 
 ## Identifiers
 

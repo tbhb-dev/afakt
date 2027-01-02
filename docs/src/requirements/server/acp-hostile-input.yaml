@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - sessions
+  - security
+x-afakt-id: 01mb82fgqhe64r1mqgq8h0vrrq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an Agent Client Protocol (ACP) adapter sends a line over 768 KiB, bad UTF-8, deep JSON, schema errors, or a wrong session ID
+  system: server
+  shall: drop the frame without a panic, log a clear reason, and end that adapter without harm to other runs
+x-afakt-reason: Every byte from a guest is hostile. One bad adapter must not crash the server or break other runs.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  hostile-frames:
+    method: test
+    level: part
+    shows: A scripted hostile adapter sends lines over 768 KiB, bad UTF-8, depth over 64, duplicate keys, schema errors, and foreign session IDs. The server ends it with the right reason while a second session finishes.

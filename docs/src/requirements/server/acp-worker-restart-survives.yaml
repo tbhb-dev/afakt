@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - sessions
+  - workloads
+x-afakt-id: 01mb82fgr7ftp9psnc3jm5gq40
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`afakt-worker` restarts during a running Agent Client Protocol (ACP) turn"
+  system: server
+  shall: keep the turn running without interruption or lost transcript entries while the restarted worker takes over the supervisor
+x-afakt-reason: A worker upgrade doesn't affect the proxy-server byte path and shouldn't discard in-flight agent work.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  worker-restart-mid-turn:
+    method: test
+    level: whole
+    shows: "`afakt-worker` stops and restarts while a harness runs a turn over the Agent Client Protocol. The turn finishes without a gap in the transcript while the worker takes over the running supervisor."

@@ -24,7 +24,7 @@ const Stream = "AFAKT_EXTERNAL_EVENTS"
 const (
 	subjects = "afakt.external.>"
 	maxAge   = 72 * time.Hour
-	maxBytes = 64 << 20
+	maxBytes = nats.ExternalEventsMaxBytes
 	// An event has at most 8 KiB, and the limit counts its NATS headers too.
 	maxMessage = 9 << 10
 	repeats    = 2 * time.Minute

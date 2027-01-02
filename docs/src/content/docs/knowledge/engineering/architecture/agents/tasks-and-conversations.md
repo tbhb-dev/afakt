@@ -144,7 +144,7 @@ Tasks and conversations differ here on purpose, since nobody may be watching a t
 
 **A task continues by itself,** `interruptionLimit` times, once by default. With the default [continuation policy](#continuation-policy), the new instance loads the conversation. Its prompt is like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `Failed` with the reason `Interrupted`.
 
-A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
+A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../../requirements/server/interrupted-turn.yaml) says that afakt doesn't send that turn's message again, apart from a task's `spec.prompt` where the new conversation doesn't hold the task. A task may get one new message about the interruption.
 
 Hitting a provider's limit doesn't count as a crash. If a turn ends because of one, a new launch continues the work on [another account of the list](#llm-profiles), unless the task or conversation asked for one account in `spec.agent.llmProfile`. In that case, or with no other account free, it [continues](../../../../../../requirements/server/agent-goes-on.yaml) when the provider answers again. Neither counts against the limit.
 

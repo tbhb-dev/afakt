@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb82fgr0f8ht72ybqkn40wg6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an accepted message ends as `DeliveryUnknown`, `Interrupted`, or `Failed`
+  system: server
+  shall: serve its original text through the single-message route without sending it to the harness again
+x-afakt-reason: A caller who lost a message in a crash needs its exact text back to decide whether to send it again.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  read-back-after-crash:
+    method: test
+    level: part
+    shows: The server stops after recording `Delivering` and restarts with the message in `DeliveryUnknown`. `GET /api/v1/agent-tasks/{id}/messages/{messageID}` returns the exact text. The harness doesn't receive the message automatically.

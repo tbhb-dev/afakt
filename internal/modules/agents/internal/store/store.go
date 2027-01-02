@@ -5,7 +5,9 @@
 package store
 
 import (
+	"context"
 	"embed"
+	"errors"
 	"io/fs"
 
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
@@ -19,6 +21,11 @@ type Store struct{ db *database.Handle }
 
 // New returns the store behind the module's handle of the database.
 func New(handle *database.Handle) Store { return Store{db: handle} }
+
+// InTx runs work in one transaction of the module, see [database.Handle.InTx].
+func (s Store) InTx(ctx context.Context, work func(context.Context) error) error {
+	return errors.Join(s.db.InTx(ctx, work))
+}
 
 //go:embed migrate
 var migrations embed.FS

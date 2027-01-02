@@ -12,6 +12,7 @@ go_library(
         "content.go",
         "doc.go",
         "leftovers.go",
+        "logs.go",
         "messages.go",
         "objects.go",
     ],
@@ -20,6 +21,7 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
         "//internal/platform/events/nats",
         "//vendor/github.com/nats-io/nats.go/jetstream",
     ],
@@ -29,6 +31,7 @@ go_test(
     name = "nats_test",
     srcs = [
         "content_internal_test.go",
+        "logs_internal_test.go",
         "objects_internal_test.go",
     ],
     embed = [":nats"],
