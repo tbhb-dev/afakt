@@ -113,6 +113,11 @@ type Options struct {
 	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
 	UnencryptedHTTP2 bool //exhaustruct:optional
 
+	// LogAgent, for a listener that people's commands use, writes one log line for each
+	// request whose Afakt-Agent header says which agent sends it. The header is a claim,
+	// and changes nothing about what the request may do.
+	LogAgent bool //exhaustruct:optional
+
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
 	ReadTimeout   time.Duration //exhaustruct:optional
@@ -349,7 +354,8 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	response.Header().Set("Cache-Control", "no-store")
 	response.Header().Set(telemetry.TraceHeader, telemetry.TraceID(ctx))
 
-	defer s.ended(ctx, record, response, pattern) // After recovered has answered.
+	// End the record after recovered has answered.
+	defer s.ended(ctx, record, response, pattern, s.claimedBy(request))
 	defer s.recovered(response, request)
 
 	leave, ok := s.gate.enter()
