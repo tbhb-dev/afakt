@@ -149,6 +149,7 @@ go_test(
     timeout = "eternal",
     srcs = [
         "afapi_listener_test.go",
+        "afapi_refusals_test.go",
         "afapi_signin_test.go",
         "afapi_stream_test.go",
         "afroutes_test.go",

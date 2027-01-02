@@ -73,7 +73,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 }
 
 // RegisterVersion adds only the version route to a mux for authenticated clients.
-func (h *Handler) RegisterVersion(mux *http.ServeMux) {
+func (h *Handler) RegisterVersion(mux ServeMux) {
 	mux.HandleFunc(VersionRoute, h.server.GetVersion)
 }
 

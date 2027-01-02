@@ -54,9 +54,25 @@ var (
 	)
 )
 
+// remoteMux keeps the patterns registered through it.
+type remoteMux struct {
+	http.ServeMux
+
+	patterns []string
+}
+
+func (m *remoteMux) Handle(pattern string, handler http.Handler) {
+	m.ServeMux.Handle(pattern, handler)
+	m.patterns = append(m.patterns, pattern)
+}
+
+func (m *remoteMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	m.Handle(pattern, http.HandlerFunc(handler))
+}
+
 // remoteAPI is what the server opens at an address of its own over TLS.
 type remoteAPI struct {
-	mux       *http.ServeMux
+	mux       *remoteMux
 	caller    func(*http.Request) (httpserver.Caller, error)
 	trust     authority   // Signs for the API's routes.
 	tls       *tls.Config // What the listener shows, and asks of a caller.
@@ -76,7 +92,7 @@ type remoteAPI struct {
 
 // listener builds the server of the API, over TLS.
 func (r *remoteAPI) listener(log *slog.Logger, record *telemetry.HTTP) *httpserver.Server {
-	return httpserver.New(log, r.mux, httpserver.Options{
+	return httpserver.New(log, &r.mux.ServeMux, httpserver.Options{
 		Addresses:   r.addresses,
 		PortAdvice:  "choose another with --" + r.portFlag,
 		TLS:         r.tls,
@@ -119,7 +135,8 @@ func registerWorkerAPI(
 	}
 
 	trust := authority{issuer: identityMod.Issuer()}
-	signIns := identityMod.SignIns(identities)
+	afRecords := afAudit{log: identities, limit: newRefusalLimit(deps.now)}
+	signIns := identityMod.SignIns(afRecords)
 
 	err = errors.Join(
 		registerTokenRoutes(deps, records.Joins(), trust),
@@ -137,7 +154,7 @@ func registerWorkerAPI(
 	})
 
 	if signsAF {
-		hooks.afAPI, err = newAFAPI(deps, signIns, identities, trust)
+		hooks.afAPI, err = newAFAPI(deps, signIns, afRecords, trust)
 		if err != nil {
 			return err
 		}
@@ -302,8 +319,8 @@ func newWorkerAPI(
 		return nil, fmt.Errorf("build worker API: %w", err)
 	}
 
-	mux := http.NewServeMux()
-	handler.RegisterHTTP(mux)
+	mux := new(remoteMux)
+	handler.RegisterHTTP(&mux.ServeMux)
 
 	return &remoteAPI{
 		mux:       mux,
@@ -340,8 +357,8 @@ func newWorkloadAPI(
 		return nil, fmt.Errorf("build workload API: %w", err)
 	}
 
-	mux := http.NewServeMux()
-	handler.RegisterHTTP(mux)
+	mux := new(remoteMux)
+	handler.RegisterHTTP(&mux.ServeMux)
 
 	// The route for models has the gateway's own limits, and every other route the
 	// ones of the RFC.
