@@ -32,7 +32,7 @@ Use the caller's task text, or the titles of the starting pages and the names of
 
 Rank titles, descriptions, headings, and prose with local full-text search. Remove duplicates by permanent ID, or by path for pages without an ID. Skip pages already in the answer and add up to five matches, highest rank first. Break ties by permanent ID, then path. Show each match's title, path, page type and heading or line range, and quote up to 500 bytes of UTF-8 text. Cite the permanent ID when present and the selected commit or changed file's blob ID. A match alone gives a page no binding force.
 
-If the caller sets a limit on the whole answer, drop search passages from lowest rank up, then search results in the same order, then linked items. Record omissions. If binding items alone exceed the limit, say so and return them in full.
+If the caller limits the total answer size, drop search passages from lowest rank up, then search results in the same order, then linked items. Record omissions. If binding items alone exceed the limit, say so and return them in full.
 
 ## Fallback
 
@@ -42,7 +42,7 @@ When the command can't refresh the local index, label the grep fallback and give
 
 ## Saved answer
 
-**Proposed.** The manifest records the task text, starting points, limits, base commit, changed files' blob IDs, deletions, and the versions of `af` and the text engine. It includes the ordered answer, excerpts, sources, omissions and any fallback with their reasons. Test that a search of a pinned commit using the recorded inputs and versions gives the same answer. Save no separate copy of the uncommitted files used for the search.
+**Proposed.** The manifest records the task text, starting points, limits, base commit, changed files' blob IDs, deletions, and the versions of `af` and the text engine. It includes the ordered answer, excerpts, sources, omissions, and any fallback with their reasons. Test that a search of a pinned commit using the recorded inputs and versions gives the same answer. Leave the uncommitted files in the worktree without saving a separate copy.
 
 The private index can hold uncommitted text. Every `af kb assemble` or `af kb query` run removes indexes for vanished worktrees and saved answers after 14 days. The index and saved answers stay out of server storage and shared logs. Mark found passages as quoted source material in the answer and manifest. Briefs treat them as data with no instruction authority.
 
