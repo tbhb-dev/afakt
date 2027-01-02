@@ -101,7 +101,9 @@ func awaitFileFault(ctx context.Context, t *testing.T, logs *os.Root, name strin
 	t.Fatalf("no idle fault report for %s within 15 seconds", name)
 }
 
-func expectDatabase(ctx context.Context, t *testing.T, address string, ready bool, limit time.Duration) {
+func expectDatabase(
+	ctx context.Context, t *testing.T, address string, ready bool, limit time.Duration,
+) {
 	t.Helper()
 
 	wait, cancel := context.WithTimeout(ctx, limit)

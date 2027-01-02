@@ -46,8 +46,11 @@ type FileWatch struct {
 
 // WatchFiles captures both files before watching them, until ctx ends or Stop
 // is called. The caller must have opened the database and taken the lock.
-func WatchFiles(ctx context.Context, log *slog.Logger, dbPath, lockPath string) (*FileWatch, error) {
+func WatchFiles(
+	ctx context.Context, log *slog.Logger, dbPath, lockPath string,
+) (*FileWatch, error) {
 	var files [2]watchedFile
+
 	for index, path := range [2]string{dbPath, lockPath} {
 		info, err := identify(path)
 		if err != nil {
@@ -58,7 +61,13 @@ func WatchFiles(ctx context.Context, log *slog.Logger, dbPath, lockPath string) 
 	}
 
 	ctx, stop := context.WithCancel(ctx)
-	watch := &FileWatch{log: log, files: files, stop: stop, done: make(chan struct{}), mu: sync.Mutex{}}
+	watch := &FileWatch{
+		log:   log,
+		files: files,
+		stop:  stop,
+		done:  make(chan struct{}),
+		mu:    sync.Mutex{},
+	}
 
 	go watch.run(ctx)
 
