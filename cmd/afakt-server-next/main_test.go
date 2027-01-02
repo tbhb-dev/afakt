@@ -348,6 +348,7 @@ func testModule(slowGate <-chan struct{}, events func(string)) moduleSet {
 
 					return nil
 				}},
+				afAPI: nil,
 			}, nil
 		},
 	}

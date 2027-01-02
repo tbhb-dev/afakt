@@ -69,7 +69,7 @@ func TestAFRoutesAreOnlyOnTheSocket(t *testing.T) {
 	server.fixtures = func(_ *secretsserver.Module, deps moduleDeps) {
 		muxes["socket"], muxes["link"] = deps.apiMux, deps.linkMux
 	}
-	server.start(append(server.workerAPIArgs(), afOriginFlag)...)
+	server.start(append(server.workerAPIArgs(), afOriginFlag, afLoopbackFlag, afFreePortFlag)...)
 
 	if len(server.remote) != 2 {
 		t.Fatalf("%d muxes of the worker API and the workload API", len(server.remote))
@@ -240,7 +240,7 @@ func TestAFSignInToken(t *testing.T) {
 	t.Parallel()
 
 	server := newTestServer(t)
-	server.start(append(server.workerAPIArgs(), afOriginFlag)...)
+	server.start(append(server.workerAPIArgs(), afOriginFlag, afLoopbackFlag, afFreePortFlag)...)
 
 	tokenID, text, read := server.newAFToken()
 	server.checkAFToken(tokenID, read)
@@ -347,7 +347,8 @@ func TestAFOriginAloneStartsTheAuthority(t *testing.T) {
 	t.Parallel()
 
 	server := newTestServer(t)
-	server.start("--secrets-key-file="+server.key, afOriginFlag)
+	server.start("--secrets-key-file="+server.key, afOriginFlag, afLoopbackFlag, afFreePortFlag)
+	server.await(afAPIListener)
 
 	_, _, read := server.newAFToken()
 	if read.Address != afOrigin {

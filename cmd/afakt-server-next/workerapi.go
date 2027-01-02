@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The worker API and the workload API: the authority, the worker API's routes and
-// the ones for worker tokens and for the sign-ins of af, and what they call of the
-// modules.
+// The authenticated API listeners and their shared authority.
 
 package main
 
@@ -36,7 +34,7 @@ import (
 const (
 	workerAPIListener   = "worker-api"
 	workloadAPIListener = "workload-api"
-	// The most connections that have proven nothing yet, at each of the two, and
+	// The most connections that have proven nothing yet, at each listener, and
 	// the most bytes of a body at the workload API. The worker API's limits are
 	// [workerapi.Limits]. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
@@ -56,8 +54,7 @@ var (
 	)
 )
 
-// remoteAPI is what the server opens at an address of its own, over TLS: the worker
-// API or the workload API.
+// remoteAPI is what the server opens at an address of its own over TLS.
 type remoteAPI struct {
 	mux       *http.ServeMux
 	caller    func(*http.Request) (httpserver.Caller, error)
@@ -122,10 +119,11 @@ func registerWorkerAPI(
 	}
 
 	trust := authority{issuer: identityMod.Issuer()}
+	signIns := identityMod.SignIns(identities)
 
 	err = errors.Join(
 		registerTokenRoutes(deps, records.Joins(), trust),
-		registerAuthRoutes(deps, identityMod.SignIns(identities), trust),
+		registerAuthRoutes(deps, signIns, trust),
 	)
 	if err != nil || !open && !signsAF {
 		return err
@@ -137,6 +135,13 @@ func registerWorkerAPI(
 		},
 		stop: nil,
 	})
+
+	if signsAF {
+		hooks.afAPI, err = newAFAPI(deps, signIns, identities, trust)
+		if err != nil {
+			return err
+		}
+	}
 
 	if !open {
 		return nil
