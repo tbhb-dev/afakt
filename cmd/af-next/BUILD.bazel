@@ -66,6 +66,7 @@ go_test(
     name = "af-next_test",
     srcs = [
         "agent_test.go",
+        "auth_test.go",
         "main_test.go",
         "process_test.go",
         "server_test.go",
