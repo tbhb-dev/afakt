@@ -10,6 +10,7 @@ go_library(
     name = "store",
     srcs = [
         "launch_repo.go",
+        "session_repo.go",
         "store.go",
         "task_repo.go",
     ],
@@ -26,6 +27,8 @@ go_library(
         "migrate/sqlite/20270101153200_add_agent_launch_task.sql",
         "migrate/sqlite/20270101173000_add_agent_launch_patch.sql",
         "migrate/sqlite/20270101173625_add_agent_launch_traceparent.sql",
+        "migrate/postgresql/20270102014500_create_agent_sessions.sql",
+        "migrate/sqlite/20270102014500_create_agent_sessions.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/store",
     visibility = ["//internal/modules/agents:__subpackages__"],
@@ -41,6 +44,7 @@ go_test(
     name = "store_test",
     srcs = [
         "lifecycle_test.go",
+        "session_repo_test.go",
         "store_test.go",
         "task_repo_test.go",
     ],
