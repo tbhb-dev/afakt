@@ -32,6 +32,7 @@ go_test(
     ],
     deps = [
         ":apiwire",
+        "//api",
         "//internal/platform/problemdetails",
         "//vendor/pgregory.net/rapid",
     ],

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"Gap\",\"offset\":4,\"reason\":\"Dropped\",\"size\":4294967296,\"stderrSize\":2,\"midLine\":[\"Stdout\"]}\n")

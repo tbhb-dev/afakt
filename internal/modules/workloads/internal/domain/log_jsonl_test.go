@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -26,14 +27,24 @@ const (
 func TestReadLogEntries(t *testing.T) {
 	t.Parallel()
 
+	const fullOffset, fullSize = 4294967300, 32768
+	data := bytes.Repeat([]byte{0, 255}, fullSize/2)
+	full := domain.LogOutput{Stream: domain.LogStdout, Time: time.Unix(0, 0).UTC(), Data: data}
+	line, err := domain.EncodeLogEntry(domain.LogEntry{Offset: fullOffset, Body: full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := strings.Replace(logEnd, "4294967300", "4295000068", 1)
 	reader := bufio.NewReaderSize(
-		strings.NewReader(logStdout+logStderr+logGap+logEnd),
+		strings.NewReader(logStdout+logStderr+logGap+string(line)+end),
 		domain.MaxLogEntryLineBytes,
 	)
 	for _, want := range []struct {
 		line string
 		next int64
-	}{{logStdout, 3}, {logStderr, 4}, {logGap, 4294967300}, {logEnd, 4294967300}} {
+	}{
+		{logStdout, 3}, {logStderr, 4}, {logGap, fullOffset}, {string(line), fullOffset + fullSize}, {end, fullOffset + fullSize},
+	} {
 		entry, err := domain.ReadLogEntry(reader)
 		if err != nil {
 			t.Fatal(err)
@@ -54,34 +65,23 @@ func TestReadLogEntries(t *testing.T) {
 func TestLogEntryRejectsInvalidLines(t *testing.T) {
 	t.Parallel()
 
-	tooMuchData := strings.Repeat("AAAA", domain.MaxLogOutputBytes/3+1)
+	fixture, err := os.ReadFile("testdata/log-invalid.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	for name, line := range map[string]string{
-		"two entries":                logStdout + logStderr,
-		"negative":                   strings.Replace(logStdout, `"offset":0`, `"offset":-1`, 1),
-		"duplicate":                  strings.Replace(logStdout, `"offset":0`, `"offset":0,"offset":1`, 1),
-		"missing offset":             strings.Replace(logStdout, `"offset":0,`, "", 1),
-		"null data":                  strings.Replace(logStdout, `"AP8K"`, "null", 1),
-		"bad data":                   strings.Replace(logStdout, `"AP8K"`, `"!!!"`, 1),
-		"bad stream":                 strings.Replace(logStdout, "Stdout", "stdin", 1),
-		"oversized data":             strings.Replace(logStdout, "AP8K", tooMuchData, 1),
-		"no leftRunning":             strings.Replace(logEnd, `,"leftRunning":false`, "", 1),
-		"bad end":                    strings.Replace(logEnd, "Exited", "Stopped", 1),
-		"bad gap":                    strings.Replace(logGap, "Dropped", "Other", 1),
-		"start with bytes":           strings.Replace(logEnd, "Exited", "NotStarted", 1),
-		"bad stderr":                 strings.Replace(logGap, `"stderrSize":2`, `"stderrSize":4294967297`, 1),
-		"bad PassedOn":               strings.Replace(logGap, "Dropped", "PassedOn", 1),
-		"duplicate midLine":          strings.Replace(logGap, `"Stdout"`, `"Stdout","Stdout"`, 1),
-		"empty data":                 strings.Replace(logStdout, `"AP8K"`, `""`, 1),
-		"wrong type":                 strings.Replace(logEnd, `"End"`, `false`, 1),
-		"unknown type":               strings.Replace(logEnd, "End", "Other", 1),
-		"overlong":                   strings.Repeat(" ", domain.MaxLogEntryLineBytes) + logEnd,
-		"left running without start": `{"type":"End","offset":0,"reason":"NotStarted","leftRunning":true}` + "\n",
-		"empty gap":                  strings.Replace(logGap, "4294967296", "0", 1),
-		"negative stderr":            strings.Replace(logGap, `"stderrSize":2`, `"stderrSize":-1`, 1),
-		"bad first stream":           strings.Replace(logGap, `"Stdout"`, `"stdin","Stderr"`, 1),
-	} {
-		_, err := domain.DecodeLogEntry([]byte(line))
+	tooMuchData := strings.Repeat("AAAA", domain.MaxLogOutputBytes/3+1)
+	cases := append(strings.Split(strings.TrimSuffix(string(fixture), "\n"), "\n"),
+		"two entries\t"+logStdout+logStderr,
+		"oversized data\t"+strings.Replace(logStdout, "AP8K", tooMuchData, 1),
+		"overlong\t"+strings.Repeat(" ", domain.MaxLogEntryLineBytes)+logEnd,
+	)
+	for _, example := range cases {
+		name, line, ok := strings.Cut(example, "\t")
+		if !ok {
+			t.Fatalf("missing case name in %q", example)
+		}
+		_, err := domain.DecodeLogEntry([]byte(strings.TrimSuffix(line, "\n") + "\n"))
 		if !errors.Is(err, domain.ErrInvalidLogEntry) &&
 			!errors.Is(err, domain.ErrLogEntryTooLong) {
 			t.Errorf("%s: decode returned %v", name, err)
@@ -153,19 +153,6 @@ func TestEncodeRefusesInvalidBodies(t *testing.T) {
 }
 
 func FuzzDecodeLogEntry(f *testing.F) {
-	for _, line := range []string{
-		logStdout, logStderr, logGap, logEnd, "{",
-		strings.Replace(logGap, "Dropped", "NotWritten", 1),
-		`{"type":"Gap","offset":0,"reason":"Removed","size":2,"stderrSize":1,"midLine":["Stdout","Stderr"]}` + "\n",
-		`{"type":"Gap","offset":0,"reason":"PassedOn","size":9223372036854775807,"stderrSize":0,"midLine":[]}` + "\n",
-		`{"type":"End","offset":0,"reason":"NotStarted","leftRunning":false}` + "\n",
-		strings.Replace(logEnd, "Exited", "GuestLost", 1),
-		strings.Replace(logEnd, "Exited", "SupervisorLost", 1),
-		strings.Replace(logEnd, "Exited", "WorkerLost", 1),
-	} {
-		f.Add([]byte(line))
-	}
-
 	f.Fuzz(func(t *testing.T, line []byte) {
 		entry, err := domain.DecodeLogEntry(line)
 		if err != nil {

@@ -81,7 +81,7 @@ go_test(
 gobco_test(
     name = "gobco_test",
     # Go reads vendored packages only beside this list.
-    data = ["//vendor:modules.txt"],
+    data = ["//vendor:modules.txt"] + glob(["testdata/**"]),
     go_mod = "//:go.mod",
     tests = [":domain_test"],
 )
