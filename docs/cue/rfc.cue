@@ -2,10 +2,14 @@
 // Copyright Tony Burns
 
 // An RFC is a proposal in a numbered folder. Its index page has the metadata, and its other pages name it.
-// //docs:rfcs_test checks what needs more than one page, such as unique numbers.
+// //docs:rfcs_test checks numbers, folder membership, and size limits.
 package docs
 
-import "list"
+import (
+	"list"
+	"strconv"
+	"strings"
+)
 
 // What every type of RFC has. Each type adds its own status key.
 #Proposal: {
@@ -43,8 +47,21 @@ import "list"
 	"x-afakt-relations"!: #Relations & {#type: "RFC Page", #retired: false} & {"part-of"!: [#Folder | =~"^(\\.\\./)*index\\.md$"]}
 }
 
-pages: "RFC":      {frontmatter: #RFC}
 pages: "RFC Page": {frontmatter: #RFCPage}
+
+pages: "RFC": {
+	frontmatter: #RFC
+	// Web UI RFCs already require these sections at every number and status.
+	if strconv.Atoi(strings.TrimPrefix(frontmatter."x-afakt-label", "RFC-")) >= 34 || frontmatter.#status == "wip" || frontmatter.#status == "draft" {
+		outline: {
+			headings!: _
+			_sections: [for h in headings if h.level == 2 {h.title}]
+			for s in ["Problem", "Proposal", "Decisions to make"] if !list.Contains(_sections, s) {
+				"missing \(s)": error("the page needs the section \"\(s)\"")
+			}
+		}
+	}
+}
 
 pages: "Web UI RFC": {
 	frontmatter: #WebUIRFC

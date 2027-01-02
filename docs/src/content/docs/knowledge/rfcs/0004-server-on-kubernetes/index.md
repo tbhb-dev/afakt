@@ -1,10 +1,10 @@
 ---
 type: RFC
 title: The server on Kubernetes
-description: Proposes a Helm chart for afakt's server, how Argo CD updates it, and the connection for workers outside the cluster.
+description: A Helm chart for afakt's server, how Argo CD updates it, and the connection for workers outside the cluster.
 x-afakt-id: 01mayprcn0eqbs4hep6hv4hxmb
 x-afakt-label: RFC-0004
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-28T16:12:00Z"

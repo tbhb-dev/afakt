@@ -20,7 +20,7 @@ sidebar: {label: Overview, order: 0}
 
 Long overviews slow review. When an RFC bundles independent changes, the operator must accept or reject the bundle.
 
-A count of the Markdown on `main` found that nearly every approved RFC exceeded at least one limit. RFC 0013, Server screen, was the only approved RFC there that fit. Earlier approvals stand. Under this RFC, new designs as large as those that exceed the limits need more than one RFC. RFC 0004 (Server on Kubernetes) and RFC 0021 (Fault and alarm definitions) are both drafts on `main` and need to get shorter or split before the operator decides.
+A count of the Markdown on `main` found that nearly every approved RFC exceeded at least one limit. RFC 0013, Server screen, was the only approved RFC there that fit. Earlier approvals stand. Under this RFC, new designs as large as those that exceed the limits need more than one RFC. The operator had already approved RFC 0004 (Server on Kubernetes) and RFC 0021 (Fault and alarm definitions) while their status on `main` still showed `draft`.
 
 ## Proposal
 

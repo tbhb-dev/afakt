@@ -38,6 +38,7 @@ Pictures go stale, and they can't show what happens when a person opens a row. A
 - **A label** in `x-afakt-label`, which is `RFC-` and the number of the folder.
 - **A status** in `x-afakt-web-ui-rfc-status`: `wip`, `draft`, `approved`, or `retired`.
 - **The sections that `docs/cue/rfc.cue` requires**, which are `Summary`, `Problem`, `Proposal`, `Decisions to make`, and `Parts that the design system lacks`. You can add your own.
+- **One decision within the page and word limits** of [RFC 0034](../../rfcs/0034-rfc-structure/index.md). Count every `.md` and `.mdx` page using its [counting rules](../../rfcs/0034-rfc-structure/review.md).
 - **Drafts of the design**, in the same pull request: the [experience](../../product/experiences/index.md) page of the screen and its [catalog](/knowledge/product/objects/) records. They stay the record of each screen.
 
 ## How to make a mockup
