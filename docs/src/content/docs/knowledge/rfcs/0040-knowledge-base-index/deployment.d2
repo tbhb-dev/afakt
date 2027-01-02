@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: right
+
+git: GitHub {class: external-entity}
+remote: "Worktree's Git remote" {class: external-entity}
+af: "af\n(worktree)" {class: external-entity}
+server: "afakt-server\n(REST, webhook receiver, model APIs)" {class: process}
+stream: "NATS\n(hosted or built-in)" {class: data-store}
+worker: "afakt-kb worker\n(hosted daemon or inside server)" {class: process}
+database: "afakt database\n(PostgreSQL or SQLite)" {class: data-store}
+inference: "Inference server\n(embedding VM)" {class: process}
+
+git -> server: "HTTPS push webhook"
+af -> remote: "Git fetch by commit ID"
+remote -> af: "Git objects"
+af -> server: "REST index and embedding requests"
+server -> af: "REST index data and vectors"
+server -> stream: "NATS refresh event"
+stream -> worker: "NATS delivery"
+worker -> git: "HTTPS Git fetch (hosted, read only)"
+git -> worker: "Git refs and objects"
+worker -> database: "SQL index writes"
+server -> database: "SQL index reads"
+database -> server: "Index data and vectors"
+worker -> server: "REST or in-process embedding request"
+server -> worker: "Embedding vectors"
+server -> inference: "gRPC embedding request"
+inference -> server: "gRPC embedding vectors"
