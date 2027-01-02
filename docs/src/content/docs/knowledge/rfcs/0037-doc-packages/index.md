@@ -21,7 +21,7 @@ The Starlight theme and plugins build the documentation site, but they live unde
 
 Amend point 12 of the Starlight site decision to put all eight Starlight packages under `docs/packages/` for the docs maintainer to own with the site. These packages build one site, some depend on one another, and design's package graph has no dependency on them. Shared tokens, UI components, and fixtures stay in the design workspace under the design maintainer. Through the shared packages' exports, the site continues to use tokens and UI components. Use the existing `@afakt/` names and private links in the root pnpm workspace. A separate RFC covers npm releases. [Packages and ownership](packages.md)
 
-Land the move in the agreed order of three pull requests. First, copy the eight packages into `docs/packages/` with no other edits in the copies. Consumers stay on the originals until the second pull request switches them to the new paths. In the third pull request, delete the unused originals. Only one location serves users at each step. Keep the raw-value checks and verify the site's build on Linux in CI and on the operator's Mac. [Move and verification](move.md)
+Land the move in the agreed order of three pull requests. First, copy the eight packages into `docs/packages/` with no other edits in the copies. Consumers stay on the originals until the second pull request switches them to the new paths. In the third pull request, delete the unused originals. The copy and switch pull requests need a temporary size exemption through `PR_SIZE_EXEMPT`. Only one location serves users at each step. Keep the raw-value checks and verify the site's build on Linux in CI and on the operator's Mac. [Move and verification](move.md)
 
 ## Decisions to make
 
