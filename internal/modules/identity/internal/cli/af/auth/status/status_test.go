@@ -6,6 +6,7 @@ package status_test
 import (
 	"bytes"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -23,9 +24,21 @@ type statusCase struct {
 	name, format, want string
 	err                error
 	when               time.Time
+	brokenCertificate  bool
 }
 
-const width = 60
+const (
+	width        = 60
+	brokenPEM    = "unreadable-certificate-marker"
+	loginHint    = `"hint":"af-next auth login"`
+	unsignedJSON = `"state":"not-signed-in"` + "\n" + loginHint
+	brokenJSON   = `"code":"broken-sign-in"` + "\n" + loginHint
+	signedInJSON = `"state":"signed-in"
+"schema_version":"v1"
+"trust_domain":"example.test"
+"expires_at":
+"model":"openai:example"`
+)
 
 func TestStatus(t *testing.T) {
 	t.Parallel()
@@ -43,13 +56,17 @@ func TestStatus(t *testing.T) {
 			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: cert.Raw}),
 		),
 	}
+	brokenRecord := fmt.Errorf("%w: %s", identity.ErrBrokenSignIn, brokenPEM)
 
 	for _, trial := range []statusCase{
-		{"signed-in", cli.ModeHuman, "Certificate ends:", nil, cert.NotBefore},
-		{"expired", cli.ModeHuman, "Certificate ended:", nil, cert.NotAfter},
-		{"workload", cli.ModeHuman, "Inside a workload", identity.ErrInWorkload, cert.NotBefore},
-		{"unsigned", cli.ModeHuman, "no sign-in", identity.ErrNotSignedIn, cert.NotBefore},
-		{"json", cli.ModeJSON, `"state":"signed-in"`, nil, cert.NotBefore},
+		{"signed-in", cli.ModeHuman, "Certificate ends:\nModel: openai:example", nil, cert.NotBefore, false},
+		{"expired", cli.ModeHuman, "Certificate ended:", nil, cert.NotAfter, false},
+		{"workload", cli.ModeHuman, "Inside a workload", identity.ErrInWorkload, cert.NotBefore, false},
+		{"unsigned", cli.ModeHuman, "no sign-in\naf-next auth login", identity.ErrNotSignedIn, time.Time{}, false},
+		{"unsigned-json", cli.ModeJSON, unsignedJSON, identity.ErrNotSignedIn, time.Time{}, false},
+		{"json", cli.ModeJSON, signedInJSON, nil, cert.NotBefore, false},
+		{"broken-record", cli.ModeHuman, "broken-sign-in\naf-next auth login", brokenRecord, time.Time{}, false},
+		{"broken-certificate", cli.ModeJSON, brokenJSON, nil, time.Time{}, true},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			t.Parallel()
@@ -62,18 +79,27 @@ func TestStatus(t *testing.T) {
 func checkStatus(t *testing.T, trial statusCase, local identity.LocalSignIn) {
 	t.Helper()
 
-	var out bytes.Buffer
+	var out, diagnostic bytes.Buffer
+
+	if trial.brokenCertificate {
+		local.Certificate = brokenPEM
+	}
+
+	root := new(cobra.Command)
+	root.Use = "af-next"
+	root.SilenceErrors, root.SilenceUsage = true, true
+	root.SetOut(&out)
 
 	opts := status.Options{
 		Process: cli.Process{
 			Args:      nil,
 			Stdin:     nil,
 			Stdout:    &out,
-			Stderr:    &out,
-			LookupEnv: nil,
+			Stderr:    &diagnostic,
+			LookupEnv: func(string) (string, bool) { return "", false },
 			Version:   "test",
 		},
-		Output: nil,
+		Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
 		Inspect: func() (identity.LocalSignIn, string, error) {
 			return local, "/var/af/signin/af.key", trial.err
 		},
@@ -82,6 +108,7 @@ func checkStatus(t *testing.T, trial statusCase, local identity.LocalSignIn) {
 				Harness:  "codex",
 				Session:  strings.Repeat("s", 128),
 				Subagent: "",
+				Model:    "openai:example",
 				Effort:   "",
 				Surface:  "",
 			}
@@ -89,13 +116,6 @@ func checkStatus(t *testing.T, trial statusCase, local identity.LocalSignIn) {
 		Computer: func() string { return "studio.local" },
 		Now:      func() time.Time { return trial.when },
 	}
-
-	root := new(cobra.Command)
-	root.Use = "af-next"
-	root.SetOut(&out)
-
-	opts.Process.LookupEnv = func(string) (string, bool) { return "", false }
-	opts.Output = cli.RegisterOutputFlags(root, "AFAKT_NEXT_")
 
 	root.AddCommand(status.NewCmdStatus(opts, func(
 		options status.Options, mode cli.ReadOutput, out io.Writer,
@@ -107,18 +127,35 @@ func checkStatus(t *testing.T, trial statusCase, local identity.LocalSignIn) {
 	root.SetArgs([]string{"status", "--format", trial.format})
 
 	err := root.ExecuteContext(t.Context())
-	if err != nil {
-		t.Fatal(err)
+
+	checkResult(t, trial, &out, &diagnostic, err)
+}
+
+func checkResult(t *testing.T, trial statusCase, out, diagnostic *bytes.Buffer, err error) {
+	t.Helper()
+
+	code := cli.Exit(err, diagnostic, cli.OutputMode{Format: cli.ModeHuman, Agent: false})
+	shown := out.String() + diagnostic.String()
+
+	if strings.HasPrefix(trial.name, "broken-") {
+		if code != 1 || out.Len() != 0 {
+			t.Errorf("broken sign-in exited with %d and wrote %d bytes to stdout", code, out.Len())
+		}
+
+		if strings.Contains(shown+fmt.Sprint(err), brokenPEM) {
+			t.Fatal("certificate text leaked into the error")
+		}
+	} else if code != 0 {
+		t.Fatalf("status failed: %s", diagnostic)
 	}
 
-	shown := out.String()
-	if !strings.Contains(shown, trial.want) {
-		t.Errorf("status = %q, want %q", shown, trial.want)
+	for want := range strings.SplitSeq(trial.want, "\n") {
+		if !strings.Contains(shown, want) {
+			t.Errorf("status = %q, want %q", shown, want)
+		}
 	}
 
 	checkWidth(t, width, trial.format, shown)
-
-	t.Log(shown)
 }
 
 func checkWidth(t *testing.T, width int, format, shown string) {

@@ -254,7 +254,7 @@ func TestLoadInWorkload(t *testing.T) {
 func TestInspectWithoutReadingKey(t *testing.T) {
 	t.Parallel()
 
-	for name, inFile := range places() {
+	for name, inFile := range map[string]bool{"file": true, "store": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 

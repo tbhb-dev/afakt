@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/authfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
@@ -121,7 +122,7 @@ func explain(opts advice, err error) error {
 			"Get a new string with "+opts.admin+" auth token create.",
 		)
 	case errors.Is(err, identity.ErrBrokenSignIn):
-		return cli.NewCodeError("broken-sign-in", "Sign in again with "+opts.program+" auth login.")
+		return authfailure.BrokenSignIn(opts.program)
 	default:
 		return cli.NewCodeError(
 			"local-sign-in-failed",

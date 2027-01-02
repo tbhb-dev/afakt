@@ -15,14 +15,18 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/authfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
+
+const program = "af-next"
 
 // Agent is the shell's claimed attribution, when there is an agent.
 type Agent struct {
 	Harness  string `json:"harness"`
 	Session  string `json:"session,omitempty"`
 	Subagent string `json:"subagent,omitempty"`
+	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
 	Surface  string `json:"surface,omitempty"`
 }
@@ -44,6 +48,10 @@ type Runner func(Options, cli.ReadOutput, io.Writer) error
 func NewCmdStatus(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "status", "Show the sign-in on this computer"
+	cmd.Long = cmd.Short + ".\n\n" +
+		"Exit status: 0 when status is shown or on help,\n" +
+		"1 on failure, and 2 on interruption."
+	cmd.Example = "  " + program + " auth status --json"
 	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		out := cmd.OutOrStdout()
@@ -65,14 +73,8 @@ func NewCmdStatus(opts Options, run Runner) *cobra.Command {
 }
 
 type snapshot struct {
-	State       string `json:"state"`
-	Address     string `json:"address,omitempty"`
-	TrustDomain string `json:"trustDomain,omitempty"`
-	ID          string `json:"id,omitempty"`
-	Computer    string `json:"computer,omitempty"`
-	Key         string `json:"key,omitempty"`
-	ExpiresAt   string `json:"expiresAt,omitempty"`
-	Agent       *Agent `json:"agent,omitempty"`
+	State, Address, TrustDomain, ID, Computer, Key, ExpiresAt, Hint string
+	Agent                                                           *Agent
 }
 
 // Run shows the local record without opening a network connection or reading its key.
@@ -88,12 +90,15 @@ func Run(opts Options, mode cli.ReadOutput, out io.Writer) error {
 		record.State = "workload"
 	case errors.Is(err, identity.ErrNotSignedIn):
 		record.State = "not-signed-in"
+		record.Hint = program + " auth login"
+	case errors.Is(err, identity.ErrBrokenSignIn):
+		return authfailure.BrokenSignIn(program)
 	case err != nil:
 		return errors.Join(err)
 	default:
 		expires, err := expiry(local.Certificate)
 		if err != nil {
-			return err
+			return authfailure.BrokenSignIn(program)
 		}
 
 		record.State = "signed-in"
@@ -108,10 +113,29 @@ func Run(opts Options, mode cli.ReadOutput, out io.Writer) error {
 	}
 
 	if mode.Format == cli.ModeJSON {
-		return cli.WriteJSON(out, record)
+		return writeJSON(out, record)
 	}
 
 	return show(out, mode.Width, record)
+}
+
+func writeJSON(out io.Writer, record snapshot) error {
+	fields := map[string]any{"schema_version": "v1", "state": record.State}
+	if record.ExpiresAt != "" {
+		fields["address"], fields["trust_domain"] = record.Address, record.TrustDomain
+		fields["id"], fields["computer"], fields["key"] = record.ID, record.Computer, record.Key
+		fields["expires_at"] = record.ExpiresAt
+	}
+
+	if record.Hint != "" {
+		fields["hint"] = record.Hint
+	}
+
+	if record.Agent != nil {
+		fields["agent"] = record.Agent
+	}
+
+	return cli.WriteJSON(out, fields)
 }
 
 func expiry(certificate string) (time.Time, error) {
@@ -136,6 +160,7 @@ func show(out io.Writer, width int, record snapshot) error {
 		shown.WriteString("Inside a workload, using its own identity.\n")
 	case "not-signed-in":
 		shown.WriteString("This computer has no sign-in.\n")
+		shown.WriteString(cli.Field(width, "Run", record.Hint))
 	default:
 		shown.WriteString(cli.Field(width, "Server", record.Address))
 		shown.WriteString(cli.Field(width, "Trust domain", record.TrustDomain))
@@ -170,6 +195,7 @@ func agentFields(shown *strings.Builder, width int, agent *Agent) {
 	for _, pair := range [][2]string{
 		{"Session", agent.Session},
 		{"Subagent", agent.Subagent},
+		{"Model", agent.Model},
 		{"Effort", agent.Effort},
 		{"Surface", agent.Surface},
 	} {
