@@ -10,6 +10,7 @@ go_library(
     name = "store",
     srcs = [
         "content_repo.go",
+        "log_repo.go",
         "output_read_repo.go",
         "output_repo.go",
         "output_status_repo.go",
@@ -68,6 +69,8 @@ go_library(
         "migrate/sqlite/20261231230000_add_workload_instance_llm_profile.sql",
         "migrate/sqlite/20270101083000_create_workload_patches.sql",
         "migrate/sqlite/20270101160001_add_workload_instance_patch_failure.sql",
+        "migrate/postgresql/20270101235013_create_workload_logs.sql",
+        "migrate/sqlite/20270101235013_create_workload_logs.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -84,6 +87,7 @@ go_test(
     # Pure-Go SQLite contract tests take up to 238s locally under --config=race.
     timeout = "eternal",
     srcs = [
+        "log_repo_test.go",
         "migrate_test.go",
         "ordinary_use_test.go",
         "store_test.go",
@@ -103,5 +107,6 @@ go_test(
         "//internal/platform/database/sqlite",
         "//internal/platform/testutil/pgtest",
         "//internal/platform/testutil/sqlitetest",
+        "//internal/platform/typeid",
     ],
 )
