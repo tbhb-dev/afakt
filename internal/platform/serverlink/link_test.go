@@ -33,15 +33,19 @@ const (
 // sockets is a listener of the sockets that a test connected, in the place of a supervisor.
 type sockets struct {
 	connected chan net.Conn
+	accepting chan struct{}
 	closed    chan struct{}
 }
 
 func (s sockets) Accept() (net.Conn, error) {
-	select {
-	case conn := <-s.connected:
-		return conn, nil
-	case <-s.closed:
-		return nil, net.ErrClosed
+	for {
+		select {
+		case conn := <-s.connected:
+			return conn, nil
+		case s.accepting <- struct{}{}:
+		case <-s.closed:
+			return nil, net.ErrClosed
+		}
 	}
 }
 
@@ -82,8 +86,12 @@ func newWorld(t *testing.T) *world {
 		link: serverlink.New(serverlink.Config{
 			Clock: clock, Log: slog.New(slog.DiscardHandler),
 		}),
-		server:  serverlinktest.NewServer(t, authority.Server(t)),
-		sockets: sockets{connected: make(chan net.Conn), closed: make(chan struct{})},
+		server: serverlinktest.NewServer(t, authority.Server(t)),
+		sockets: sockets{
+			connected: make(chan net.Conn),
+			accepting: make(chan struct{}),
+			closed:    make(chan struct{}),
+		},
 		address: make(chan string, 1), stop: stop, served: make(chan struct{}),
 	}
 	made.address <- made.server.Address

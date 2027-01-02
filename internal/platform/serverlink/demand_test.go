@@ -113,8 +113,21 @@ func dead() net.Conn {
 	return near
 }
 
-// giveDead gives the link a dead socket. The link takes one socket after the other, so it's done with the one before.
-func (w *world) giveDead() { w.sockets.connected <- dead() }
+// awaitSocketHandled waits for the link to accept again, after it has processed the socket just handed over.
+func (w *world) awaitSocketHandled() {
+	w.t.Helper()
+
+	await(w.t, w.sockets.accepting, "the link did not finish processing the socket")
+}
+
+// giveDead gives the link a dead socket and waits for its failed handshake to be handled.
+func (w *world) giveDead() {
+	w.t.Helper()
+
+	w.sockets.connected <- dead()
+
+	w.awaitSocketHandled()
+}
 
 // withoutModelToken is a set that a request of the model service waits with, also over a connection.
 func (w *world) withoutModelToken() serverlink.Access {
@@ -182,7 +195,7 @@ func asksAfterABreak(made *world) <-chan answer {
 	answered := made.sendWaiting()
 	made.awaitAsk("for the request")
 	made.pass(plain)
-	made.giveDead() // The link takes it only once it has the connection, and has no use for it.
+	made.awaitSocketHandled()
 	made.server.Stop()
 	made.awaitAsk("after a connection that broke")
 	made.server.Start()
@@ -212,7 +225,7 @@ func TestALateSocketBecomesTheConnection(t *testing.T) {
 	world.giveUp()
 
 	world.pass(plain)
-	world.giveDead() // The link takes it only once it has the connection.
+	world.awaitSocketHandled()
 
 	got, made := world.get(), world.server.Connected()
 	if got.err != nil || got.status != http.StatusOK || made != 1 || world.asked() {
@@ -230,7 +243,6 @@ func TestNoSocketWithoutARequest(t *testing.T) {
 	world.noAsk("the first set")
 
 	world.giveUp()
-	world.giveDead()
 	world.giveDead()
 	world.noAsk("a socket that failed")
 
