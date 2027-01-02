@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// homeVariable names the user's home folder.
+const homeVariable = "HOME"
+
 // macOS keeps 104 bytes for a socket's path, with the zero byte at its end.
 const socketLimit = 103
 

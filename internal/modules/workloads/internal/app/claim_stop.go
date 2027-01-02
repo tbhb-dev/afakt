@@ -134,6 +134,10 @@ func (d *delivery) end(ctx context.Context, kind string, instance workloads.Fold
 	d.work.start(ctx, kind+instance.Dir,
 		func() error { return d.Folders.Stop(ctx, instance, d.run) },
 		func(err error) {
+			if d.turnedAway(ctx, instance, err) {
+				return
+			}
+
 			d.log.WarnContext(ctx, "virtual machine not stopped",
 				"instance", instance.InstanceID, "error", err)
 		})

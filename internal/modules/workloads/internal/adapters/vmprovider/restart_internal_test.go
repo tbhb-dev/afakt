@@ -92,15 +92,20 @@ func actAsWorker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	provider, instance := prepareLaunch(t)
+	// The supervisor ends at the deadline even if the new worker can't reach it.
+	deadline, _ := ctx.Deadline()
+	provider, instance := prepareLaunch(t, deadline)
 	write(t, instance.Dir, bootsFile, "")
 
-	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	// Without the variable, the test is the worker: its job forbids breakaway.
 	forbidden := os.Getenv(workerProcess) == ""
+	if forbidden {
+		provider.leave = nil
+	}
 
+	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	switch {
-	case forbidden && strings.Contains(fmt.Sprint(err), "start afakt from outside it"):
+	case forbidden && errors.Is(err, workloads.ErrNoBreakaway):
 		t.Log("not shown here: a workload survives its worker, as this job forbids breakaway")
 
 		return

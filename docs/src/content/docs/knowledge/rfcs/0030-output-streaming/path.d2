@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 1: the output of processes, from the guest to a reader.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: right
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+guest: Guest boundary {
+  class: trust-boundary
+  program: "Process in\na container" {class: process}
+  agent: Guest agent {class: process}
+  tasklog: Task logs {class: data-store}
+}
+
+host: Worker host boundary {
+  class: trust-boundary
+  proxy: Workload proxy {class: process}
+  supervisor: Supervisor {class: process}
+  files: Host logs {class: data-store}
+  worker: Worker {class: process}
+}
+
+server: Server boundary {
+  class: trust-boundary
+  api: Server {class: process}
+  logs: Stored logs {class: data-store}
+  database: Database {class: data-store}
+}
+
+reader: "Person or agent" {class: external-entity}
+
+guest.program -> guest.agent: "output,\npipes"
+guest.agent -> guest.tasklog: "output,\nfiles"
+guest.tasklog -> guest.agent: "output,\nfiles"
+guest.agent -> host.proxy: "output,\nHTTP/2 with TLS"
+host.proxy -> host.supervisor: "output of\ncontainers, pipe"
+host.supervisor -> host.files: "entries,\nfiles"
+host.files -> host.worker: "entries,\nfiles"
+host.worker -> host.supervisor: "confirmed\nposition, file"
+host.worker -> server.api: "entries,\nHTTPS"
+server.api -> host.worker: "confirmed\nposition, HTTPS"
+host.proxy -> server.api: "output of\ncommands, HTTP/2"
+server.api -> server.logs: "segments,\nNATS"
+server.logs -> server.api: "segments,\nNATS"
+server.api -> server.database: "positions,\nSQL"
+reader -> server.api: "position,\nHTTPS"
+server.api -> reader: "entries,\nHTTPS"

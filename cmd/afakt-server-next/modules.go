@@ -66,6 +66,7 @@ type moduleDeps struct {
 	folder        string
 	home          string
 	version       string
+	telemetry     *telemetry.Providers // Nil without a collector.
 	server        serverSettings
 	// models changes what the gateway for model requests gets, which only a test
 	// does. It's nil otherwise.
@@ -364,6 +365,7 @@ func registerAgents(
 	module, err := agentsserver.New(agentsserver.Deps{
 		DB: deps.db.For("agents"), Temporal: deps.temporal, TaskQueue: serverQueue,
 		Profiles: profiles, Workloads: work, ProjectID: projects.DefaultID, Log: log,
+		Telemetry: deps.telemetry,
 	})
 	if err != nil {
 		return fmt.Errorf("build agents module: %w", err)
@@ -403,7 +405,8 @@ type program struct {
 }
 
 func build(
-	log *slog.Logger, cfg serverConfig, version string, conn connections, mods moduleSet,
+	log *slog.Logger, cfg serverConfig, version string, providers *telemetry.Providers,
+	conn connections, mods moduleSet,
 ) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
 	bus, err := nats.Start(filepath.Join(cfg.dataDir, natsDirName))
@@ -435,6 +438,7 @@ func build(
 			folder:        cfg.dataDir,
 			home:          home,
 			version:       version,
+			telemetry:     providers,
 			server:        cfg.server,
 			now:           time.Now,
 			vouchClock:    time.Now,

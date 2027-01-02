@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
@@ -75,7 +76,7 @@ func (h *Handler) allowSlowPatch(ctx context.Context) error {
 	}
 
 	wait := patchReadLimit
-	if left, proven := h.certificateLeft(patch.request); proven {
+	if left, proven := apiwire.CertificateLeft(patch.request.TLS, h.join.Now()); proven {
 		wait = min(wait, left)
 	}
 

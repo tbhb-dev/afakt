@@ -26,6 +26,7 @@ Most code in afakt never has to think about telemetry. A small set of shared wra
 | [`faults.Call` and `faults.Retry`](../fdir/resilience.md) | Each call that leaves the process | [A span and a duration for each call](#calls-that-leave-the-process) |
 | [Temporal interceptors](../fdir/workflows.md#who-reports) | Each workflow and activity | A span, a count, and a duration |
 | Command wrapper | Each command of `afakt` and afakt's other programs | A span, with the command's name, its exit code, and the version. It starts the trace that the server goes on with. |
+| [Agent launch records](#agent-launches) | Each agent launch in the server | A span and a log line when it's accepted and when it ends |
 | A function for a slow step (proposed) | A slow step inside one of those | A span |
 
 One wrapper per boundary is enough. The same one also has the deadline, the tries, and the fault, so nobody can add one and forget the other.
@@ -55,6 +56,34 @@ Each call has one span, whatever its number of tries. The span has the name of t
 
 `faults` refuses a call inside another one before its first try, so that one has no span.
 
+### Agent launches
+
+The server records each agent launch when it accepts it, and again when it gets its result. At the accept, the span `agent_launch.accept` is a child of the request's span, if there is one. Its W3C `traceparent` goes into the database with the launch, so that `agent_launch.end` joins the same trace, also after a restart. Both spans are short, and nothing is open while the agent runs. A log line goes with each of them, `agent launch accepted` or `agent launch ended`. It has the `trace_id` if there's a trace.
+
+Without a collector, the acceptance line has the request's trace ID. The completion line has that ID when the request includes a valid `traceparent`.
+
+A span and its line have these attributes, as far as the launch has them:
+
+| Attribute | Value |
+| --- | --- |
+| `afakt.agent_launch.id` | The launch |
+| `afakt.agent_launch.harness` | `claude`, `codex`, or `agy` |
+| `afakt.agent_launch.effort` | The effort in the request |
+| `afakt.repository.host` | The host of the repository, as [an address](#values-of-flags-and-arguments) allows, and never its path |
+| `afakt.workload.id` | The workload, at the end |
+| `afakt.worker.id` | The worker, at the end |
+| `afakt.agent_launch.outcome` | `succeeded`, `failed`, `cancelled`, `timed-out`, or `lost`, at the end |
+| `process.exit.code` | The harness's exit status, at the end |
+| `error.type` | At the end of a failed launch: the code of a refused workload, such as `image-not-found`. Without a refusal, the outcome |
+
+A `failed`, `timed-out`, or `lost` launch is a failure. Its `agent_launch.end` has the status of an error, with `error.type` as its description, and the line has the same `error.type`. A `succeeded` or `cancelled` launch has neither.
+
+Leave the prompt, the output, the reason and message of a launch, the text of an error, tokens, and URLs out of these spans and their two lines. Only the code of a refused workload, which is also its reason, goes into `error.type`. A refused workload also gets the warning `no workload for an agent launch`, with the launch's ID and the reason, such as `image-not-found`. It leaves out the text of the error, which can have the registry's text.
+
+Only the step that saves a result records it, so a retried activity doesn't record it twice. A server that ends between the two [loses that record](../../faults/telemetry-lost.md).
+
+The spans go to the collector as [the records of the server](#records-of-the-server-and-worker) do.
+
 ### Sending to a collector
 
 The address of the collector comes from the person who runs the command. If `OTEL_EXPORTER_OTLP_ENDPOINT` is empty or missing, afakt starts nothing and connects to nothing. With an `http` or `https` URL, `internal/support/telemetry` sends the spans and the histogram to that address over gRPC. With `http`, they aren't encrypted. This is what goes out:
@@ -76,6 +105,7 @@ afakt connects only after a call.
 `afakt-server-next` and `afakt-worker-next` read the same variable, which takes the URL of the collector's gRPC port. `internal/platform/telemetry` makes their one logger, on OpenTelemetry's [`otelslog` bridge](https://pkg.go.dev/go.opentelemetry.io/contrib/bridges/otelslog). Without the variable, the logger writes to standard error only, and nothing connects. With it, each program sends this straight to that address:
 
 - **Each log record** that the logger writes, at the level of `--log-level`, as a log record of the OpenTelemetry Protocol (OTLP). It has the message, the level, the time, and the values of the line on standard error. It also has the trace ID and span ID, if a span was active. Values can be IDs, addresses, paths, and the text of an error.
+- **Agent claims in request logs.** The server's listener for people's commands adds claims from the [`Afakt-Agent` header](../../../rfcs/0027-af-sign-in-and-attribution/attribution.md#the-header) to the request's completion line. The local log keeps the claimed session and subagent IDs beside their hashes. The collector gets both hashes and gets `[present]` for the IDs, model, surface, and any harness outside the form of the [commit trailers](../../guides/commit-identity.md).
 - **Spans and metrics about [requests](#requests-of-the-server-and-worker).** Spans go out in batches while the program runs. Metrics go out every 60 seconds and at the stop, once something has recorded one. `OTEL_METRIC_EXPORT_INTERVAL` changes the interval, in milliseconds.
 - **With each of these,** the name of the program as `service.name`, its version, and what the person puts into `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_EXPORTER_OTLP_HEADERS`.
 - **With log records,** also `deployment.environment.name`. It's `production`, unless `OTEL_RESOURCE_ATTRIBUTES` sets another one.
@@ -91,10 +121,10 @@ An `http` address leaves records unencrypted, and an `https` one encrypts them. 
 | Record | Holds |
 | --- | --- |
 | Span, of the kind `server` | The route's pattern as its name, or `unmatched`. The method, the route and the status of the answer, and `error.type` for a failure. A valid `traceparent` of the caller makes the caller's span its parent. |
-| Completion line, `request ended` | The same values, the duration in milliseconds, the trace ID, and the span ID |
+| Completion line, `request ended` | The same values, the duration in milliseconds, the trace ID, the span ID, and any agent claims logged by the listener for people's commands |
 | Histogram `http.server.request.duration` | The duration in seconds, with buckets from 5 ms to 5 minutes. Its only labels are the method, the route, the status and `error.type`. |
 
-Each label has a value from a fixed set. The span, the `request ended` line and the histogram don't have the request's path, query, headers or body, the caller's token, or the text of an error.
+Each label has a value from a fixed set. Apart from the agent claims in the completion line, these records don't have the request's path, query, headers or body, the caller's token, or the text of an error.
 
 - **`error.type`** is there for status 500 and above, unless the code of the problem is `Cancelled`. It's that code, or the status for an answer without one. It's `panic` for an answer that a panic cut, and `aborted` for one that the handler broke off, such as a file of a private image that stops before its end. Both count as failures with any status. An answer that never started has no status.
 - **A switch of protocols** has status 101.

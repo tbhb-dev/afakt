@@ -91,7 +91,7 @@ func agentHeader(getenv func(string) string, detect detector) string {
 		if ok {
 			header = agentheader.Format(agentheader.Claims{
 				Harness: found.Harness, Session: found.Session, Subagent: found.Subagent,
-				Effort: found.Effort, Surface: found.Surface,
+				Model: found.Model, Effort: found.Effort, Surface: found.Surface,
 			})
 		}
 	}()

@@ -148,10 +148,12 @@ type testServer struct {
 	front     *portRelay // The port in front of the worker API, or nil.
 	workloads string     // Of the workload API, in the same form.
 	health    string     // Of the health listener, as http://host:port.
-	cancel    context.CancelFunc
-	done      chan int
-	code      int
-	ended     bool
+	// remote are the muxes of the worker API and the workload API.
+	remote []*http.ServeMux
+	cancel context.CancelFunc
+	done   chan int
+	code   int
+	ended  bool
 
 	// Extra routes that a test adds to the wiring, or nil.
 	fixtures func(*secretsserver.Module, moduleDeps)
@@ -272,6 +274,7 @@ func (s *testServer) modules() moduleSet {
 			}
 
 			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
+			s.remote = []*http.ServeMux{hooks.workerAPI.mux, hooks.workloadAPI.mux}
 			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
 			s.workerAPI, s.workloadAPI = hooks.workerAPI, hooks.workloadAPI
 		}

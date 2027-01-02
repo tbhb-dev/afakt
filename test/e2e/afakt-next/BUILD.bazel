@@ -10,7 +10,12 @@ repo_files()
 
 go_test(
     name = "afakt-next_test",
-    srcs = ["workers_test.go"],
+    srcs = [
+        "killed_test.go",
+        "port_test.go",
+        "scripts_test.go",
+        "workers_test.go",
+    ],
     # Nobody has run these on Windows. The test builds there and skips every test,
     # because go_targets takes only one system in target_compatible_with.
     args = select({
@@ -26,6 +31,11 @@ go_test(
         "@platforms//os:macos": ["//cmd/afakt-workload-next"],
         "//conditions:default": [],
     }),
+    embedsrcs = [
+        "testdata/errors.txt",
+        "testdata/help.txt",
+        "testdata/version.txt",
+    ],
     env = {
         "AFAKT_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-next)",
         "AFAKT_SERVER_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-server-next:afakt-server-next_pure)",
@@ -35,10 +45,14 @@ go_test(
         "//conditions:default": {},
     }),
     rundir = ".",
+    x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
         "//internal/modules/workloads/workloadstest",
         "//internal/platform/osdrivers/process/processtest",
         "//internal/platform/osdrivers/virtualizationtest",
         "//internal/platform/testutil",
+        "//vendor/github.com/creack/pty",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+        "//vendor/golang.org/x/term",
     ],
 )

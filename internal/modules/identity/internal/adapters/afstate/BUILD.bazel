@@ -8,14 +8,41 @@ repo_files()
 
 go_library(
     name = "afstate",
-    srcs = ["afstate.go"],
+    srcs = [
+        "afstate.go",
+        "signin.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate",
     visibility = ["//internal/modules/identity:__subpackages__"],
-    deps = ["//internal/platform/osdrivers/folders"],
+    deps = [
+        "//internal/modules/identity",
+        "//internal/platform/atomicfile",
+        "//internal/platform/joinstring",
+        "//internal/platform/keystore",
+        "//internal/platform/keystore/osdrivers/keyplace",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/secretstore/secret",
+        "//internal/platform/spiffe",
+    ],
 )
 
 go_test(
     name = "afstate_test",
-    srcs = ["folder_test.go"],
-    deps = [":afstate"],
+    srcs = [
+        "export_test.go",
+        "fixture_test.go",
+        "folder_test.go",
+        "load_test.go",
+        "signin_test.go",
+    ],
+    embed = [":afstate"],
+    deps = [
+        "//internal/modules/identity",
+        "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/secretstore/secret",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
+    ],
 )

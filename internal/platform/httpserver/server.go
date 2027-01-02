@@ -111,6 +111,11 @@ type Options struct {
 	// HTTP2 has the settings of HTTP/2. Nil means Go's defaults. It takes effect only with TLS.
 	HTTP2 *http.HTTP2Config //exhaustruct:optional
 
+	// LogAgent, for a listener that people's commands use, writes one log line for each
+	// request whose Afakt-Agent header says which agent sends it. The header is a claim,
+	// and changes nothing about what the request may do.
+	LogAgent bool //exhaustruct:optional
+
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
 	ReadTimeout   time.Duration //exhaustruct:optional
@@ -340,7 +345,8 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	response.Header().Set("Cache-Control", "no-store")
 	response.Header().Set(telemetry.TraceHeader, telemetry.TraceID(ctx))
 
-	defer s.ended(ctx, record, response, pattern) // After recovered has answered.
+	// End the record after recovered has answered.
+	defer s.ended(ctx, record, response, pattern, s.claimedBy(request))
 	defer s.recovered(response, request)
 
 	leave, ok := s.gate.enter()

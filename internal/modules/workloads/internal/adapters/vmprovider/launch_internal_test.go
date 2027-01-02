@@ -46,7 +46,7 @@ func superviseWithoutAMachine() int {
 	return Status(err)
 }
 
-func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
+func prepareLaunch(t *testing.T, deadline time.Time) (Provider, workloads.Folder) {
 	t.Helper()
 
 	provider := managedProvider(t)
@@ -91,7 +91,7 @@ func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
 
 	instance := onlyInstance(t, provider)
 
-	err = provider.Received(instance, aReceipt(time.Time{}))
+	err = provider.Received(instance, aReceipt(deadline))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestLaunchReachesTheVM(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	provider, instance := prepareLaunch(t)
+	provider, instance := prepareLaunch(t, time.Time{})
 
 	var startedPID int
 
@@ -148,8 +148,10 @@ func TestLaunchReachesTheVM(t *testing.T) {
 func TestRefusalWithoutAScope(t *testing.T) {
 	t.Parallel()
 
-	provider, instance := prepareLaunch(t)
-	provider.leave = func(context.Context, *exec.Cmd, string) error { return errGone }
+	provider, instance := prepareLaunch(t, time.Time{})
+	provider.leave = func(context.Context, *exec.Cmd, string) error {
+		return errors.Join(workloads.ErrNoScope, errGone)
+	}
 
 	err := provider.RunInstance(t.Context(), instance, 1, free, madeUpAccess)
 	_, logged := os.Stat(provider.supervisorLog(instance.Dir))
@@ -162,8 +164,8 @@ func TestRefusalWithoutAScope(t *testing.T) {
 }
 
 // Safety: a managed launch asks the system to detach the supervisor from this
-// program's job. Inside a job that forbids breakaway, the default start fails
-// with Windows's refusal rather than running an attached supervisor.
+// program's job. Inside a job that forbids breakaway, it refuses before opening
+// the supervisor's log or starting the supervisor.
 func TestLaunchDetachesSupervisor(t *testing.T) {
 	t.Parallel()
 
@@ -176,14 +178,27 @@ func TestLaunchDetachesSupervisor(t *testing.T) {
 		return
 	}
 
-	provider, instance := prepareLaunch(t)
+	provider, instance := prepareLaunch(t, time.Time{})
 	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
+
+	if forbidsBreakaway {
+		provider.leave = nil
+
+		err := provider.CheckScope(ctx)
+		if !errors.Is(err, workloads.ErrNoBreakaway) {
+			t.Fatalf("CheckScope() = %v; want a refused breakaway", err)
+		}
+	}
 
 	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	if forbidsBreakaway {
-		if err == nil || !errors.Is(err, os.ErrPermission) ||
-			!strings.Contains(err.Error(), "start afakt from outside it") {
-			t.Fatalf("the launch ended with %v; want a refused breakaway", err)
+		_, logged := os.Stat(provider.supervisorLog(instance.Dir))
+		if !errors.Is(err, workloads.ErrNoBreakaway) || !errors.Is(logged, os.ErrNotExist) {
+			t.Fatalf(
+				"the launch ended with %v and log stat %v; want a refusal before opening the log",
+				err,
+				logged,
+			)
 		}
 
 		return

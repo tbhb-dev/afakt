@@ -24,15 +24,31 @@ func TokenReissued() audit.Action {
 	return audit.Action{Name: "workload-tokens.reissue", Kind: audit.HandOver}
 }
 
+// AFTokenCreated is the action of making a token that signs af in.
+func AFTokenCreated() audit.Action {
+	return audit.Action{Name: "auth-tokens.create", Kind: audit.Change}
+}
+
+// AFTokenDeleted is the action of ending a sign-in token that nobody has used.
+func AFTokenDeleted() audit.Action {
+	return audit.Action{Name: "auth-tokens.delete", Kind: audit.After}
+}
+
 // AFSignInEnded is the action of ending a sign-in of af.
 func AFSignInEnded() audit.Action {
 	return audit.Action{Name: "auth.delete", Kind: audit.After}
+}
+
+// AFSignedIn is the action of exchanging a sign-in token for a certificate of af, also
+// when the exchange repeats.
+func AFSignedIn() audit.Action {
+	return audit.Action{Name: "auth.login", Kind: audit.Change}
 }
 
 // All returns every action of identities.
 func All() []audit.Action {
 	return []audit.Action{
 		CertificateIssued(), CertificateChecked(), TokenReissued(),
-		AFSignInEnded(),
+		AFTokenCreated(), AFTokenDeleted(), AFSignInEnded(), AFSignedIn(),
 	}
 }

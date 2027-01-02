@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import { siteRenderer, takeFinished } from "./images.mjs"
 import { overlay } from "./links.mjs"
 
-export { createRenderer, renderPlan } from "./render.mjs"
+export { createRasterizer, createRenderer, renderPlan } from "./render.mjs"
 
 function integration(parse) {
   const owners = new Map()
