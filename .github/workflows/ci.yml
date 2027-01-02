@@ -659,23 +659,17 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
-          //pdk/go/atomicfile:atomicfile_test
-          //pdk/go/bytesize:bytesize_test
-          //pdk/go/capture:capture_test
-          //pdk/go/health:health_test
-          //pdk/go/idbytes:idbytes_test
-          //pdk/go/ownership:ownership_test
-          //pdk/go/privatefolder:privatefolder_test
-          //pdk/go/problemdetails:problemdetails_test
-          //pdk/go/safego:safego_test
-          //pdk/go/typeid:typeid_test
           //pdk/go/osdrivers/...
           ${{ runner.os == 'Windows' &&
           '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/platform/atomicfile:atomicfile_test' || '' }}
+          ${{ runner.os == 'Windows' && '//pdk/go/atomicfile:atomicfile_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/platform/health:health_test' || '' }}
+          ${{ runner.os == 'Windows' && '//pdk/go/health:health_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/platform/ownership:ownership_test' || '' }}
+          ${{ runner.os == 'Windows' && '//pdk/go/ownership:ownership_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/platform/privatefolder:privatefolder_test' || '' }}
+          ${{ runner.os == 'Windows' && '//pdk/go/privatefolder:privatefolder_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
