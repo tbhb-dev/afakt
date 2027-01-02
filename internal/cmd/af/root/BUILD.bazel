@@ -15,7 +15,6 @@ go_library(
         "//internal/cmd/af/agent",
         "//internal/cmd/af/factory",
         "//internal/cmd/af/kb",
-        "//internal/cmd/af/pr",
         "//internal/cmd/af/version",
         "//internal/cmdutil",
         "//internal/domain/kblint",

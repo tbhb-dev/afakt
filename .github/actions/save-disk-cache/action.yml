@@ -17,7 +17,8 @@ runs:
   steps:
     # Without the files that this run didn't use, the cache doesn't grow from run
     # to run. A failed run's results are right, too. But one that failed early
-    # used little, and later runs would miss the rest.
+    # used little, and later runs would miss the rest. An empty cache is never
+    # worth saving, even when the job passed.
     - name: Drop unused files from Bazel's disk cache
       id: drop
       shell: bash
@@ -26,33 +27,37 @@ runs:
       run: |
         bazel shutdown
         disk="${HOME}/.cache/bazel-disk"
-        mb() { du -sm "${disk}" | cut -f1; }
-        before="$(mb)"
+        # Count regular files only: du -sm rounds an empty folder up to 1 MB.
+        kb() { find "${disk}" -type f -exec du -k {} + | awk '{sum += $1} END {print sum + 0}'; }
+        before="$(kb)"
         find "${disk}" -type f ! -newer "${RUNNER_TEMP}/bazel-disk-start" -delete
-        after="$(mb)"
+        after="$(kb)"
         save=false
-        if [[ "${PASSED}" == "true" ]] || ((after * 2 > before)); then save=true; fi
+        if ((after > 0)) && { [[ "${PASSED}" == "true" ]] || ((after * 2 > before)); }; then
+          save=true
+        fi
         added=""
         if [[ "${RUNNER_OS}" == "Linux" ]]; then
           restored="${RUNNER_TEMP}/bazel-disk-restored"
           new="$(comm -13 "${restored}" <(find "${disk}" -type f | sort) |
-            tr '\n' '\0' | du -cm --files0-from=- | tail -n 1 | cut -f1)"
-          added="${new} MB were new. "
+            tr '\n' '\0' | du -ck --files0-from=- | tail -n 1 | cut -f1)"
+          added="$((new / 1024)) MB were new. "
           # Less than 5% new isn't worth a save, unless nothing was restored.
           if [[ -s "${restored}" ]] && ((new * 20 < after)); then save=false; fi
         fi
-        echo "${added}The run used ${after} of ${before} MB. Saves: ${save}."
+        echo "${added}The run used $((after / 1024)) of $((before / 1024)) MB. Saves: ${save}."
         [[ "${save}" != "true" ]] || echo "save=true" >> "${GITHUB_OUTPUT}"
-    # GitHub keeps 10 GiB for the repository. After a save, it deletes the caches that
-    # nobody has used for the longest time, and a few Linux saves fill all of it. So a
-    # Linux job saves only when enough of what it used is new. Until then, each push
-    # gets the same results again, so they add up, and a later push saves them. The
-    # mac-cache workflow limits how often macOS and Windows save.
+    # GitHub keeps 10 GiB for the repository. Over that, it deletes the caches that
+    # nobody has used for the longest time. So a Linux job saves only when enough of
+    # what it used is new. Until then, each push gets the same results again, so they
+    # add up, and a later push saves them. The mac-cache workflow limits how often
+    # macOS and Windows save. CI's push to main then deletes all but the newest cache
+    # of each kind, with the action delete-replaced-caches.
     #
-    # Only the merge queue uses the caches for macOS and Windows, so every Linux job
-    # looks them up, also when it saves nothing. A lookup counts as a use and downloads
-    # nothing. Without its cache, the Windows job takes 13 minutes and not 5, and the
-    # macOS job 17 to 28 and not 6 to 13.
+    # Until then, GitHub can be over its limit for a moment. Only the merge queue uses
+    # the caches for macOS and Windows, so every Linux job looks them up, also when it
+    # saves nothing. A lookup counts as a use and downloads nothing. Without its cache,
+    # a macOS or Windows job takes far longer.
     - name: Keep the macOS cache in use
       if: runner.os == 'Linux'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0

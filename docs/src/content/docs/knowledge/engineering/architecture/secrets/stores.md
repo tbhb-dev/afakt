@@ -15,6 +15,9 @@ generated:
       at: "2026-12-24T01:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
+x-afakt-paths:
+  - internal/adapter/outbound/secretstore/
+  - internal/modules/secrets/internal/adapters/secretstore/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
@@ -33,7 +36,7 @@ The secret store keeps the values of [secrets](types.md) and of the server's own
 
 ## Interface
 
-It's `ValueStore` in `internal/app/secrets`, and the adapter for the keychain is in `internal/adapter/outbound/secretstore`. Its methods and errors:
+It's `ValueStore` in `internal/app/secrets`, the adapter for the keychain is in `internal/adapter/outbound/secretstore`, and the one for the database in its folder `encrypted`. Its methods and errors:
 
 | Method | Does |
 | --- | --- |
@@ -43,7 +46,7 @@ It's `ValueStore` in `internal/app/secrets`, and the adapter for the keychain is
 | `List(prefix)` | Returns keys, never values |
 | `Status()` | Says whether the store works right now, and what it can do |
 
-A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. It looks like `deployment_01kd2y8m3zf5s9q7v4x6n0t1ab`. Each new database makes its own, in the table `deployments`, and a copy of a database keeps it. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
+A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. It looks like `deployment_01kd2y8m3zf5s9q7v4x6n0t1ab`. Each new database makes its own, in the table `deployments`, and a copy of a database keeps it. An item of a keychain also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
 
 | Error | Meaning | Retry |
 | --- | --- | --- |
@@ -59,7 +62,7 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 - `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, after which they fail with `unanswered`, and run at start instead of in a request where possible.
 - `max_bytes`: the size of the largest value. The server refuses a type that needs more before a sign-in starts, and it doesn't start a [renewal](rotation.md#sign-ins-that-change-in-use) if the store can't take the longest item that one can make.
 
-One test suite runs against every adapter. It covers `not-found`, `exists`, `locked`, `too-large`, and a value of the largest size.
+One test suite runs against every adapter. It covers `not-found`, `exists`, a value of the largest size, and, for a store that has them, `locked` and `too-large`.
 
 ## Adapters
 
@@ -68,9 +71,9 @@ One test suite runs against every adapter. It covers `not-found`, `exists`, `loc
 | [macOS Keychain](#macos) | A Mac | Yes, with a prompt | None documented |
 | [Secret Service](#linux-desktop) | Linux with a desktop | No | None in the specification |
 | [Credential Manager](#windows) | Windows | No | 2,560 bytes |
-| [Encrypted files](#linux-server) (proposed) | A Linux server | Only by file permissions | None |
+| [Encrypted in the database](#linux-server) | A Linux server, or any server with a key file | Only by permissions on the key file and the database | None |
 
-The server picks one by system, and `secrets.store` in its configuration names another. It never [switches](failures.md#rules) by itself. A new store starts empty, so each secret has the state `missing` until a person rotates it.
+Without `AFAKT_SECRET_KEY_FILE`, the server picks a store by system, and with it, the database. It never [switches](failures.md#rules) by itself. Nor does it copy values from one store to another, so after a change of store you save your secrets again.
 
 One key in the keychain and all values in encrypted files would have no size limits. It lost because the system would then protect only that key, and not each item.
 
@@ -89,20 +92,38 @@ The adapter speaks the [Secret Service](https://specifications.freedesktop.org/s
 
 ### Windows
 
-The adapter writes generic credentials with `CredWriteW` to the Credential Manager of the server's user.
+The adapter writes generic credentials to the Credential Manager of the server's user. It calls `CredWriteW` and its neighbors in `advapi32.dll` itself, through [`golang.org/x/sys/windows`](https://pkg.go.dev/golang.org/x/sys/windows).
 
-- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows the server refuses one with `secret-too-large` before it starts. An API key fits.
-- **It needs a user's logon session.** With a network logon, the call [fails](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew).
+- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows without a key file the server answers `secret-too-large` when it's asked whether it can save one, before anybody gives it the sign-in. An API key fits. The server also renews no sign-in there, because a renewal needs room for 192 KiB.
+- **The limit counts the value alone.** An item repeats its key in front of the value, so a value near the limit doesn't fit in the credential's blob. The start of such an item goes into an attribute of the same credential.
+- **An item's target name is its key,** and its user name is `afakt`. The list reads only names that start with `afakt`, and keeps those with that user name.
+- **Windows has no call that only creates a credential.** The driver looks for the item first, under a lock of its process.
+- **It needs a user's logon session.** With a network logon, the call [fails](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew), and the server says that it has [no store](../../faults/windows-logon-without-credentials.md).
 - **Files that the Data Protection API encrypts** have no size limit. They lost because they protect no better, and afakt would have to manage them.
 
 ### Linux server
 
-A server without a desktop has no keychain. There, afakt encrypts each item into a file of its own with an authenticated cipher (proposed). The cipher also covers the item's key, so nobody can swap two files unnoticed. In a test, changed files didn't open. The server creates the files so that only its user can read them, and refuses to start when others can. The encryption key comes from one file:
+A server without a desktop has no keychain. There, it keeps each value in its own database, in the table `secret_values`, encrypted with AES-256 in Galois/Counter Mode (GCM). `AFAKT_SECRET_KEY_FILE` names the file with the key: 32 random bytes in base64, as `openssl rand -base64 32` prints them.
 
-- **With systemd:** a [credential](https://systemd.io/CREDENTIALS/) that `systemd-creds` encrypted, with the machine's security chip where there is one. systemd decrypts it into memory for the service. For a user service, [`systemd-creds encrypt --user`](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html) has to make it, which needs systemd 256 or later.
-- **In a container:** a file that the platform mounts.
+- **A value opens only in its own row.** The cipher also covers the item's key, so nobody can swap two rows unnoticed.
+- **Each row says which key encrypted it,** with the start of a hash of that key. A value that another key encrypted gives `denied`. afakt can't replace a key yet.
+- **The server only reads the file.** It doesn't start if the file is missing or doesn't have such a key. It doesn't check yet who else can read the file, so make it readable only for the server's user.
+- **Before a sign-in, the server tries a write in the database,** and rolls it back. If the database refuses it, the server says so, and the person doesn't sign in for nothing.
+- **Only the server's database user needs the table.** As for the other tables, don't give another user rights on it. Encryption doesn't stop a user with write access from deleting a value.
+
+The key gets to the server in one of two ways:
+
+- **With systemd:** a [credential](https://systemd.io/CREDENTIALS/) that `systemd-creds` encrypted, with the machine's security chip where there is one. systemd decrypts it into memory for the service. Make it with `openssl rand -base64 32 | systemd-creds encrypt --name=secret-key - secret-key.cred`. The unit then has `LoadCredentialEncrypted=secret-key:PATH`, with the path of that file, and `Environment=AFAKT_SECRET_KEY_FILE=%d/secret-key`. For a user service, add [`--user`](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html) to the command, which needs systemd 256 or later.
+- **In a container:** a file that the platform mounts, with `AFAKT_SECRET_KEY_FILE` set to its path. A Kubernetes Secret has the mode 0644 by default, so set `defaultMode: 0440`.
 
 systemd credentials can't be the store itself, because a service can't change them while it runs.
+
+The key and the database need some care:
+
+- **A backup of the database has the encrypted values.** Whoever has the key and the data has every secret, so the key doesn't belong in the same backup. Without the key, nobody can open the values.
+- **Each server has a key of its own.** If somebody copies production's database to a test server, its values don't open there. Otherwise, both would renew the same sign-in.
+- **After a restore, a sign-in can be older** than the last one that the provider accepted. Then a person signs in again.
+- **Older backups still have a deleted secret,** so revoke it at the provider too.
 
 ## Store and database
 
@@ -118,6 +139,6 @@ The database is the record of which secrets exist, and which version counts. At 
 | An item with an unknown secret ID and no such entry | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
 | An item of another deployment | Another server uses the same store, or someone started with a new database | Ignores it |
 
-**A backup has no values.** After a restore on a new machine, every secret is `missing`, and a person rotates each one. If two servers had a copy of one Codex sign-in, the first refresh would end it for the other.
+**A backup of the database has no values from a keychain.** After a restore on a new machine, every such secret is `missing`, and a person rotates each one. If two servers had a copy of one Codex sign-in, the first refresh would end it for the other.
 
-**A new database has a new deployment ID.** Before you make one, delete the secrets. Otherwise their values stay in the store, in items whose names start with `afakt/` and the old ID.
+**A new database has a new deployment ID.** Before you make one, delete the secrets. Otherwise their values stay in a keychain, in items whose names start with `afakt/` and the old ID.

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "storetest",
+    testonly = True,
+    srcs = [
+        "aflogins.go",
+        "afsignins.go",
+        "aftokens.go",
+        "contract.go",
+        "fakes.go",
+        "migration.go",
+        "model.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/store/storetest",
+    visibility = ["//internal/modules/identity:__subpackages__"],
+    deps = [
+        "//internal/modules/audit",
+        "//internal/modules/identity",
+        "//internal/modules/identity/internal/app",
+        "//internal/modules/identity/internal/store",
+        "//internal/modules/secrets",
+        "//internal/platform/database",
+        "//internal/platform/idbytes",
+        "//internal/platform/spiffe",
+        "//internal/platform/typeid",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

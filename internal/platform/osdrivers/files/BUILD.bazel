@@ -1,0 +1,96 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "files",
+    srcs = [
+        "files.go",
+        "locks.go",
+        "locks_unix.go",
+        "locks_windows.go",
+        "private_unix.go",
+        "private_windows.go",
+        "resolve_unix.go",
+        "resolve_windows.go",
+        "sparse_darwin.go",
+        "sparse_linux.go",
+        "sparse_unix.go",
+        "sparse_windows.go",
+        "sync_unix.go",
+        "sync_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/files",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "files_test",
+    srcs = [
+        "files_test.go",
+        "locks_test.go",
+        "private_unix_test.go",
+        "private_windows_test.go",
+        "resolve_test.go",
+        "resolve_windows_test.go",
+        "sparse_windows_test.go",
+        "sync_unix_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    deps = [
+        ":files",
+        "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/programs",
+        "//vendor/pgregory.net/rapid",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

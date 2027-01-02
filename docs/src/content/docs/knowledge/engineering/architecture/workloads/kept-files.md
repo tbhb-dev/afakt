@@ -6,6 +6,8 @@ x-afakt-id: 01mb1ab0g4e87t4qbb7fstmhfc
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/server/unshown-restriction.yaml
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -25,7 +27,7 @@ afakt enforces what counts outside the virtual machine:
 | Limit | Who enforces it |
 | --- | --- |
 | Which model account the workload can use | The gateway for models |
-| Which sites get a credential, and which requests | The proxy that adds it. The secret never enters the workload |
+| Which sites get a credential, and which requests | The proxy that adds it. afakt doesn't put the secret into the workload |
 | Which addresses the workload reaches | The host's network, once it filters them |
 | Which rights the agent has at the server | The server, by the identity of the boot |
 | What leaves as a patch, a result, or output | The supervisor and the server, which treat it as input that nobody checked |
@@ -59,7 +61,8 @@ The memory of a suspended instance is a new copy of whatever the workload had in
 
 - **It's encrypted with a key for this one file.** The server makes the key for the suspension and keeps it. The worker forgets its copy once the file is complete, and gets the key again only for a resume. Deleting the key makes a leftover file useless.
 - **It never leaves its worker,** and nothing reads it but the hypervisor.
-- **It has no credential of a site or a model provider,** because none enters a workload. It does have the keys of this boot. While the memory waits on disk, the server refuses them.
+- **afakt doesn't put a credential of a site or a model provider into it,** and doesn't write their values to the files of a suspension. It can't promise that the memory has none. A site can repeat a credential in an answer, or give the guest a [short-lived one of its own](../../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection).
+- **It has no key or token of the workload's identity,** as [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#resume-from-saved-memory) has it. The encrypted file does have the key of the workload's certificate authority, which programs in the guest still accept.
 - **A revoked right doesn't come back.** Every check outside the virtual machine happens again after a resume.
 - **The hypervisor reads a file that a hostile guest has filled.** It ran the same guest before. The worker first checks the file against the digest from the save, and refuses it after any change.
 

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# It's run by name, on Linux only, because it reads /proc. `manual` keeps it out of every
+# other run.
+go_test(
+    name = "webhooks_test",
+    size = "large",
+    srcs = [
+        "clients_test.go",
+        "memory_test.go",
+        "server_test.go",
+        "webhooks_test.go",
+    ],
+    # The checks measure one at a time.
+    args = ["-test.parallel=1"],
+    tags = [
+        "exclusive",
+        "manual",
+    ],
+    deps = [
+        "//internal/modules/github",
+        "//internal/modules/github/afaktserver",
+        "//internal/platform/events/nats",
+        "//vendor/golang.org/x/time/rate",
+    ],
+)

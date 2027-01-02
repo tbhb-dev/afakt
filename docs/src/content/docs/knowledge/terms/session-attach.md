@@ -4,6 +4,7 @@ title: session attach
 x-afakt-id: 01majw4zx0ft9ae9dz292s5hyy
 description: A connection that replays and follows an agent session.
 x-afakt-term-status: approved
+x-afakt-everyday-word: true
 tags: [sessions]
 x-afakt-synonyms:
   - label: attach

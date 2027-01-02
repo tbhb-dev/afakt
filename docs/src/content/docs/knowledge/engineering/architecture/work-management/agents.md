@@ -28,36 +28,36 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from another [origin](origins.md), such as what a person said | Work items, or a new version of one |
-| `plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
-| `research` | A work item of the type `research`, or a [build](workflows/build/index.md#a-build-without-a-work-item) without one | A report |
-| `build` | A work item, or a [build](workflows/build/index.md#a-build-without-a-work-item) without one | A [head](pulls.md#heads), and a pull for the first one |
-| `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
-| `review` | A [review](reviews.md), whatever its [subject](reviews.md#reviews) | Its [verdict](reviews.md#verdicts) |
-| `verify` | A [criterion](work-items.md#criteria), one of the verifications that a requirement expects, or the [end condition](../incident-management/incidents.md#end-condition) of an incident | A [verification](requirements.md#verifications) |
-| `validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
+| `Write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from another [origin](origins.md), such as what a person said | Work items, or a new version of one |
+| `Plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
+| `Research` | A work item of the type `Research`, or a [build](workflows/build/index.md#a-build-without-a-work-item) without one | A report |
+| `Build` | A work item, or a [build](workflows/build/index.md#a-build-without-a-work-item) without one | A [head](pulls.md#heads), and a pull for the first one |
+| `Fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
+| `Review` | A [review](reviews.md), whatever its [subject](reviews.md#reviews) | Its [verdict](reviews.md#verdicts) |
+| `Verify` | A [criterion](work-items.md#criteria), one of the verifications that a requirement expects, or the [end condition](../incident-management/incidents.md#end-condition) of an incident | A [verification](requirements.md#verifications) |
+| `Validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
 
 Work outside the code has more kinds, for [incidents](../incident-management/response.md#work-for-agents), [problems](../problem-management/causes.md#work-for-agents), [changes](../change-management/index.md#work-for-agents), and [releases](../release-management/publishing.md#work-for-agents).
 
 A [question](questions.md) or a comment can come from every kind, and so can a new work item.
 
-After a review of a work item or a plan asked for changes, `write` and `plan` can leave such answers too.
+After a review of a work item or a plan asked for changes, `Write` and `Plan` can leave such answers too.
 
-Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
+Sometimes a check or a merge fails for a reason outside the pull. The result of the `Fix` is then that reason, and afakt repeats the check or the merge.
 
-Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping an agent also [pauses](waiting.md#pauses) the work behind it.
+Some launches end without a result. Then the subject shows the failure. It still needs the work. Cancelling a task or interrupting a conversation also [pauses](waiting.md#pauses) the subject.
 
 ## Rights of each kind
 
-**Whatever isn't in this table, the server refuses** (proposed). afakt fixes an agent's rights when it creates the agent, and they follow from the kind of work that it's for. They [never widen](../agents/identity.md#rights-fixed-at-creation) after that. Every kind can ask questions and propose work items, and leave comments on its subject.
+**Whatever isn't in this table, the server refuses** (proposed). The grants for the work follow from its kind. [A task's rights can only shrink](../agents/identity.md#rights-fixed-at-creation). A conversation's rights can change through a [recorded change of its profile](../agents/tasks-and-conversations.md#changes-of-a-conversations-profile), within the caller's authority. Every kind can ask questions and propose work items, and leave comments on its subject.
 
-**A later launch of the agent has the same rights.** It can have another kind of work only if those rights are enough for it, as with `build` and `fix`. For anything else, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
+**A later launch stays within the grants for its work.** It can take another kind of work only if its existing grants cover it, as with `Build` and `Fix`. Workflows don't change the profile of a conversation, so if the work needs different grants, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
 
 | Kind | Besides its own result |
 | --- | --- |
-| `write`, `plan`, `research`, `notes` | Nothing |
-| `build`, `fix` | Request a release of the product that it changes, or the withdrawal of one |
-| `review`, `verify`, `validate`, `reproduce` | Nothing. It never alters what it judges |
+| `Write`, `Plan`, `Research`, `notes` | Nothing |
+| `Build`, `Fix` | Request a release of the product that it changes, or the withdrawal of one |
+| `Review`, `Verify`, `Validate`, `reproduce` | Nothing. It never alters what it judges |
 | `prepare` | Read the targets of its change |
 | `operate` | The operations of its [attempt](../change-management/permission.md#access-for-one-attempt), at its targets |
 | `respond` | Read everything about the product, take the actions of its alarms, [contain damage](../change-management/permission.md#containment), and request changes |
@@ -79,7 +79,7 @@ The execution layer doesn't know the subject. When work management gives an agen
 
 The link doesn't repeat the agent, because each launch belongs to one. afakt writes the results into the link itself. It doesn't believe what an agent says about them.
 
-Somebody can also create an agent for no record at all, for example to look around in a repository. Its launch has no subject.
+Somebody can also create a task or conversation without a work management record, for example to look around in a repository. Its launch has no subject.
 
 ## The work items of a launch
 
@@ -93,7 +93,7 @@ When the subject changes while a launch runs, the launch can finish. A review th
 
 ## Sessions
 
-An [agent session](../../../terms/agent-session.md) has no subject, because one conversation can get work on two or more records, also within one launch. After the verdict `changes-requested`, the `fix` can continue the session of the `build`, because the same agent does both. A `review` never continues either one, because it always has another agent.
+An [agent session](../../../terms/agent-session.md) has no subject, because one conversation can get work on two or more records, also within one launch. After the verdict `ChangesRequested`, the `Fix` can continue the session of the `Build`, because the same agent does both. A `Review` never continues either one, because it always has another agent.
 
 ## Open questions
 

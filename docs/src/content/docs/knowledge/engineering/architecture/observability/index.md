@@ -3,7 +3,7 @@ type: Index
 title: Observability architecture
 description: How afakt records what it does, where the records go in each mode, and who reads them, for people and agents who build it.
 status: draft
-updated: "2026-12-25"
+updated: "2027-01-01"
 tags: [afakt, observability, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -36,7 +36,7 @@ They answer different questions, so they take different ways. They don't depend 
 | Telemetry | What happened, and how long did it take? | The collector | Yes, a little |
 | Fault report | What's wrong now, and who has to act? | The server's fault manager | No, each process repeats it |
 | [Audit record](../audit/index.md) | Who did what, and was it allowed? | The database. A supervisor of a workload writes it to its own disk first | No. If afakt can't write one, [the action fails or a gap says so](../audit/writing.md#one-rule-for-each-branch) |
-| Session transcript | What did the agent say and do? | A message stream for each session | No |
+| Session transcript | What did the agent say and do? | Message streams that all sessions share | No |
 
 The [fault manager](../fdir/index.md) is the planned part of the server that collects faults, and starts the recovery or an alarm.
 
@@ -63,7 +63,6 @@ The [fault manager](../fdir/index.md) is the planned part of the server that col
 | Harnesses in a workload | An address on the worker, which passes it on | The worker. It replaces whatever the workload claims |
 | The web UI | The server | The server, from the session |
 | `afakt` commands that use the server | The server, over the connection that they already have | The server, from the sign-in |
-| `afakt` with `--local`, and its supervisor | [A file on the computer](instrumentation.md#commands), or a collector instead if the person has set one | |
 
 **afakt can't trust telemetry from a workload.** It may be false or contain a secret, and there may be too much of it. The worker accepts only the fields that afakt knows, and limits the size, the rate, and the number of metric series for each workload. Prompts and tool output stay out unless the agent's profile enables them. No detector may start a recovery from it.
 
@@ -105,5 +104,9 @@ Everything else on these pages is a proposal.
 
 - The server doesn't take in telemetry from other programs.
 - Logs go to standard error with Go's `slog`. Some calls use the global logger.
-- `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
-- afakt's own code doesn't send spans or metrics for anything else.
+- `afakt-server-next` and `afakt-worker-next` record [each request that they receive](instrumentation.md#requests-of-the-server-and-worker) in a span and a completion line, with its duration.
+- If `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector, `afakt-server-next` and `afakt-worker-next` also send their logger's records there. [Records of the server and worker](instrumentation.md#records-of-the-server-and-worker) lists the contents.
+- Both send straight to that collector, and not through the server as [the table of paths](#the-path-from-each-source) proposes.
+- On main today, `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
+- With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the server and worker send the spans and durations of their requests to that collector.
+- `afakt-server-next` records [each agent launch](instrumentation.md#agent-launches) in one trace, with a log line at its start and its end.

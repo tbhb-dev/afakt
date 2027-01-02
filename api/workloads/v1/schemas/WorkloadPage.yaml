@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A page of workloads in the server's project.
+type: object
+additionalProperties: false
+required: [workloads, total]
+properties:
+  workloads:
+    description: The workloads in this page, in descending order by ID.
+    type: array
+    maxItems: 100
+    items: {$ref: ./WorkloadSummary.yaml}
+  total:
+    description: The number of workloads across all pages when the server read this page.
+    type: integer
+    minimum: 0
+    maximum: 2147483647
+  nextAfter:
+    description: Pass this value as after to read the next page. Absent on the last page.
+    type: string
+    maxLength: 35
+    pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$

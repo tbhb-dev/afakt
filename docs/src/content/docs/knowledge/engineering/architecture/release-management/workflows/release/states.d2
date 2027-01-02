@@ -24,6 +24,10 @@ dropped: dropped {
 withdrawn: withdrawn {
   style.double-border: true
 }
+# Wide enough that the labels of the two edges below it don't overlap.
+describing: describing {
+  width: 330
+}
 fault: "A pull breaks something\nand doesn't say so" {
   class: fault
   link: "faults.md#faults"
@@ -40,7 +44,7 @@ describing -> offering: "has\nnotes"
 describing -> asking: "third problem,\nor a question"
 asking -> describing: "answered"
 describing -> dropped: "wrong version"
-offering -> describing: "changes\nrequested"
+offering -> describing: "ChangesRequested"
 offering -> released: "nothing\nis missing"
 offering -> dropped: "no destination\ngets it"
 offering -> withdrawing: "somebody\nwithdraws it"

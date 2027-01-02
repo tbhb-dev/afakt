@@ -6,6 +6,9 @@ x-afakt-id: 01mb1aawx5etg8d5cvzpcg1qcy
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/worker/second-start.yaml
+    - ../../../../../../requirements/server/spare-the-only-mac.yaml
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -115,9 +118,9 @@ Only the server creates an instance, when:
 - a task continues after a crash, once by default,
 - an account reaches its limit during a launch, and the work goes on with [another one from the agent's list](../agents/tasks-and-conversations.md#llm-profiles) at once. If none is free, or the task or conversation asked for one account, it goes on after the limit has passed,
 - a change needs a new instance, as [the table](#effect-of-a-change) says,
-- a start fails before the main process ran, and the workload tries again.
+- an instance fails before its main process runs, and the workload tries again.
 
-A repeated start on disks that have nothing from an earlier instance gets empty disks, as the [second-start requirement](../../../../../../requirements/worker/second-start.yaml) has it. With [`fromSnapshot`](snapshots.md#starting-from-one), it gets a fresh copy instead. Otherwise the disks don't change.
+The next instance on disks that have nothing from an earlier instance gets empty disks, as the [second-start requirement](../../../../../../requirements/worker/second-start.yaml) has it. With [`fromSnapshot`](snapshots.md#starting-from-one), it gets a fresh copy instead. Otherwise the disks don't change.
 
 **Without a crash, an instance ends when:**
 
@@ -199,7 +202,7 @@ The phases of an instance are those of one boot, and the workload has those that
 
 ## One-off workloads
 
-`afakt workload run`, `create`, `exec`, `shell`, and `stop` keep working. A workload that a person creates has no owner. Only one instance runs its command, and a start that failed before the main process ran can lead to another one. The end of its command, a `stop`, or its lease makes the workload `Finished`, which frees its memory and keeps its files. From what the host stored, `logs`, `diff`, and `wait` still work. `exec` and `shell` refuse it, and so does everything else that needs a new instance.
+`afakt workload run`, `create`, `exec`, `shell`, and `stop` keep working. A workload that a person creates has no owner. Only one instance runs its command, and an instance that failed before its main process ran can lead to another one. The end of its command, a `stop`, or its lease makes the workload `Finished`, which frees its memory and keeps its files. From what the host stored, `logs`, `diff`, and `wait` still work. `exec` and `shell` refuse it, and so does everything else that needs a new instance.
 
 **An ended command can't start again,** because the container's command is [its PID 1](container-init.md). To run it once more, create another workload.
 

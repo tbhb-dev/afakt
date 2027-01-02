@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mb1f403jeqntkt9gsm5m3v7f
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: somebody removes a worker that still runs
+  if: somebody removes a worker
   system: worker
-  shall: register again with a new ID, which it saves before it uses it
-x-afakt-reason: A computer that somebody took for gone has to come back by itself, without the removed worker coming back with it.
+  shall: end its virtual machines, keep their disks, and join again only with a new worker token, under a new ID
+x-afakt-reason: A removed worker must not come back by itself, and what the removal ended must not work again. A computer that somebody took for gone must not go on with work that nobody takes.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -16,12 +16,26 @@ x-afakt-verification:
   any-order:
     method: test
     level: part
-    shows: "`TestRemovals` in `internal/app/workerreport` removes and restarts a worker in any order, and no removed ID returns. `TestStore/sequences` checks on each database that a removed ID never becomes active and that two active workers never share a name."
+    shows: "In any order of removals and restarts, nothing uses a removed ID again. `TestStore/sequences` checks on each database that a removed ID never becomes active and that two active workers never share a name."
   open-report:
     method: test
     level: part
     shows: "`TestRemoveEndsReports` ends an open report at once. `TestRemovedWorkerReport` does so through a running server."
+  new-token:
+    method: test
+    level: part
+    platforms: [Linux, macOS]
+    shows: "`TestWorkerRemove` in `test/e2e/afakt-next` checks that a removed running worker is absent from the list. After an explicit join with a new token, it reports under the same name with a new ID and only its own labels."
   whole:
     method: test
     level: whole
-    shows: "`TestWorkerRemove` removes a running worker on macOS and Linux, and the same name comes back with another ID."
+    shows: A removed running worker stays away until a join with a new token, and then the same name comes back with another ID.
+  running-and-away:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPIRemovedProgramStops` of `cmd/afakt-server-next` removes a worker while it runs and while it's away. Its stand-in machines end, their disks stay, no request follows, and a new token makes a worker with another ID."
+  old-programs:
+    method: test
+    level: part
+    shows: "Today's `afakt worker` still makes itself a new ID and registers again. `TestRemovals` in `internal/app/workerreport` removes and restarts it in any order, and no removed ID returns."

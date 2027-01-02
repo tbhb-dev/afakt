@@ -27,7 +27,7 @@ This page lists what the [write workflow](index.md) calls, what it waits for, an
 | `WriteChange` | Reads the switch for safe mode, and makes one call to the forge if it's off | It first looks for the result of an earlier try, as for [each change](sending.md#each-change-once) |
 | `StoreWritten` | Stores the link and the version, and takes the entry off the list, in one transaction | They're there already |
 | `CheckRepository`, `SetAside` | The same as [for Read](../read/activities.md#activities) | |
-| `RefuseEntry` | Marks an entry as `refused`, and tells the operator if they have to act | It has the mark already |
+| `RefuseEntry` | Marks an entry as `Refused`, and tells the operator if they have to act | It has the mark already |
 
 The port writes a refusal of the credentials itself, as [for Read](../read/activities.md#activities).
 

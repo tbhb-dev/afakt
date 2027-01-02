@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "workerapi",
+    srcs = [
+        "client.go",
+        "images.go",
+        "instances.go",
+        "join.go",
+        "report.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/workerkey",
+        "//internal/modules/workloads/internal/adapters/workerrecord",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/handover",
+        "//internal/platform/bytesize",
+        "//internal/platform/spiffe",
+        "//sdk/go",
+        "//sdk/go/worker",
+    ],
+)
+
+go_test(
+    name = "workerapi_test",
+    srcs = [
+        "client_test.go",
+        "clock_test.go",
+        "home_test.go",
+        "input_test.go",
+        "join_test.go",
+        "secrecy_test.go",
+        "session_test.go",
+        "stand_test.go",
+    ],
+    deps = [
+        ":workerapi",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/secretstest",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/workerkey",
+        "//internal/modules/workloads/internal/adapters/workerrecord",
+        "//internal/modules/workloads/internal/app",
+        "//internal/platform/atomicfile",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
+        "//sdk/go",
+        "//sdk/go/common",
+        "//sdk/go/worker",
+    ],
+)

@@ -82,7 +82,7 @@
               "pattern": "^[1-9][0-9]*([KMGT]i)?B$"
             },
             "disks": {
-              "description": "The sizes of the disks, as RFC 0001 has them. The second RFC sets the fields.",
+              "description": "The sizes of the disks, as the design's page on VM disks has them. The second RFC sets the fields.",
               "type": "object",
               "additionalProperties": true,
               "maxProperties": 8

@@ -39,6 +39,16 @@ x-afakt-code:
     names: [Repositories]
   - file: internal/app/workload/content/sweep.go
     names: [Sweep]
+  - file: cmd/afakt-server-next/run.go
+    names: [serve]
+  - file: internal/platform/temporalserver/server.go
+    names: [Start]
+  - file: internal/platform/events/nats/bus.go
+    names: [Start]
+  - file: internal/modules/workloads/internal/app/content_sweep.go
+    names: [Sweep]
+  - file: internal/modules/workloads/internal/app/workload_repository_bundles.go
+    names: [Repositories]
 ---
 
 # The server process crashes
@@ -57,11 +67,11 @@ No API and no new agent launches until the server starts again. The [model reque
 
 Each restart, also after a normal stop and with any Temporal, loses the repositories of the queued launches, because the server keeps only in memory which repository belongs to each one. The commit isn't lost with it, because it's in the input of the launch's workflow in Temporal. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
 
-With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
+With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number. An input or a part of output that the server had confirmed is still there after the restart. A write that the crash cut off counts for nothing, because its record doesn't say `available`. The next sweep deletes it once five minutes have passed, and any bytes without a record after an hour. In the design, a worker then sends its part again. Today's workers don't send output yet.
 
-An input or a part of output that the server had confirmed is still there after the restart. A write that the crash cut off counts for nothing, because its record doesn't say `available`. The next sweep deletes it once five minutes have passed, and any bytes without a record after an hour. A worker sends its part again.
+Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) on a Mac with a database on disk, and anywhere with a [key file](../architecture/secrets/stores.md#linux-server).
 
-Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) only on a Mac with a database on disk, and a profile needs a secret. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
+A crash while the server renews a sign-in can [end that sign-in](sign-in-not-renewed.md), because the replacement may exist only in a temporary folder that the next start deletes. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 
 ## Cause
 

@@ -23,7 +23,7 @@ if workflow.count("--action_env=GOPROXY=") != 1:
 steps = [
     "GO_ACTION_ENV: --action_env=GOPROXY=off",
     "bazel-opts: ${{ env.GO_ACTION_ENV }}",
-    'bazel fetch "$GO_ACTION_ENV" //...',
+    'bazel fetch "$GO_ACTION_ENV" -- ${{ env.OTHER_TARGETS }}',
     'bazel test "$GO_ACTION_ENV" --test_summary=short',
 ]
 if workflow.count(steps[-1]) != 2:

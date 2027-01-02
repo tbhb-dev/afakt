@@ -731,6 +731,16 @@
       "period": {
         "$value": "{duration.2000}",
         "$description": "Shimmer period; still under reduced motion"
+      },
+      "delay": {
+        "$value": "{duration.200}",
+        "$description": "Wait before a skeleton or a spinner shows, so a fast answer shows neither"
+      }
+    },
+    "spinner": {
+      "period": {
+        "$value": "{duration.1000}",
+        "$description": "One turn of a spinner; no turn under reduced motion"
       }
     },
     "disabled": {

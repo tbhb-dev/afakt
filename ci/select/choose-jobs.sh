@@ -7,7 +7,8 @@
 # and writes CHECK=true or CHECK=false to GITHUB_OUTPUT. A push to main needs
 # every check except the images', which vz.yml and base-images.yml build there. So
 # does a change that the script can't read, and one outside the folders that
-# `unlisted` names. The check `mac` is narrow on pull requests and merge groups.
+# `unlisted` names. The check `mac` is narrow on pull requests and merge groups, and
+# new or removed test targets in ci.yml don't count for it. Moved ones do.
 # BAZEL_CONFIG names the setting for its queries, `ci` by default. A job whose
 # settings file already turns that on passes an empty value.
 # With OWN_FILES_ONLY=true, a check is chosen only for a change to files of its own, and
@@ -37,6 +38,23 @@ touches() {
   return 1
 }
 
+# A changed file below an osdrivers folder is tested on macOS. Its folder or its name says
+# which systems build it, and a file that names none is for all three (RFC 0018, "Choosing the CI
+# runners"). Every change is tested on Linux.
+osdrivers_on_mac() {
+  local path
+  while IFS= read -r path; do
+    case $path in
+    */osdrivers/linux/* | */osdrivers/*/linux/*) ;;
+    */osdrivers/windows/* | */osdrivers/*/windows/*) ;;
+    */osdrivers/*_linux.go | */osdrivers/*_linux_test.go) ;;
+    */osdrivers/*_windows.go | */osdrivers/*_windows_test.go) ;;
+    */osdrivers/*) return 0 ;;
+    esac
+  done <"$work/changed"
+  return 1
+}
+
 # A changed file that isn't in this list needs every job. The jobs read the listed files
 # only through a Bazel target, so feeds finds them, or not at all. Other files change a
 # build without a target that names them, such as a patch in third_party/ or a script in ci/.
@@ -55,6 +73,10 @@ unlisted() {
     rules/*.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
     # Only design/ loads these, and no job builds anything there.
     rules/design/* | rules/agent_use/*) ;;
+    # The root BUILD.bazel loads .vale/packages.bzl, so a .bzl file below .vale/ can break every build.
+    .vale/*.bzl) return 0 ;;
+    # Only the prose and spelling checks read these, and those don't depend on this script.
+    .cspell-words.txt | .vale/*) ;;
     .go-arch-lint.yml) ;;
     */*) return 0 ;;
     *.md) ;;
@@ -62,6 +84,49 @@ unlisted() {
     esac
   done <"$work/changed"
   return 1
+}
+
+label='//[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*(:[A-Za-z0-9_.-]+_test|/[.]{3})'
+windows="[$][{][{] runner[.]os == 'Windows' && '$label' [|][|] '' [}][}]"
+target_line="^ *($label( +$label)*|$windows) *\$"
+
+# without_targets REV FILE: ci.yml there, without the test target lines of the job binary.
+# FILE gets each of their labels with its place: the number of other lines above it, and
+# whether it's for Windows alone.
+without_targets() {
+  local line rest only place=0 job=
+  git show "$1:.github/workflows/ci.yml" >"$work/ci" || return 1
+  while IFS= read -r line; do
+    # A line that starts at the left edge or two spaces in starts another job or key.
+    [[ $line != [!\ \#]* && $line != '  '[!\ \#]* ]] || job=$line
+    if [[ $job == '  binary:' && $line =~ $target_line ]]; then
+      rest=$line only=
+      [[ $line != *runner.os* ]] || only=windows
+      while [[ $rest =~ $label ]]; do
+        echo "${BASH_REMATCH[0]} $place $only" >&3
+        rest=${rest#*"${BASH_REMATCH[0]}"}
+      done
+    else
+      place=$((place + 1))
+      printf '%s\n' "$line"
+    fi
+  done <"$work/ci" 3>"$2" && sort -o "$2" "$2"
+}
+
+# ci.yml is the only workflow that changed, and only in test targets of the job
+# binary, none of them moved: no label is both removed and added. main runs those on
+# macOS after the merge.
+only_test_targets() {
+  local workflows
+  workflows=$(grep '^\.github/workflows/' "$work/changed") || return 1
+  [[ $workflows == .github/workflows/ci.yml ]] &&
+    without_targets "$BASE_SHA" "$work/old" >"$work/before" &&
+    without_targets HEAD "$work/new" >"$work/after" &&
+    cmp -s "$work/before" "$work/after" &&
+    comm -23 "$work/old" "$work/new" | cut -d' ' -f1 | sort -u >"$work/removed" &&
+    comm -13 "$work/old" "$work/new" | cut -d' ' -f1 | sort -u >"$work/added" &&
+    comm -12 "$work/removed" "$work/added" >"$work/moved" &&
+    [[ ! -s $work/moved ]]
 }
 
 # paths QUERY: writes the files that the query names to $work/paths.
@@ -107,10 +172,12 @@ mac_package() {
   ((status != 1))
 }
 
-# A changed file lies in such a package, or in a folder of one.
+# A changed file lies in such a package, or in a folder of one. Below an osdrivers
+# folder, the file's own name decides instead.
 mac_code() {
   local path dir
   while IFS= read -r path; do
+    [[ $path != */osdrivers/* ]] || continue
     dir=$(dirname "$path")
     while [[ $dir != . && ! -f $dir/BUILD.bazel ]]; do
       ! mac_package "$dir" || return 0
@@ -155,32 +222,42 @@ needs() {
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
+        'internal/modules/secrets/internal/adapters/vendortool/*' \
         'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
+        'internal/modules/watchdog/internal/adapters/serverprocess/*' \
+        'internal/modules/watchdog/internal/adapters/watchdogrecord/*' \
+        'internal/modules/watchdog/internal/cli/afaktwatchdog/*' \
+        'internal/modules/watchdog/afaktwatchdog/*' 'test/e2e/afakt-watchdog-next/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      mac_rules || mac_driver || mac_code || mac_signing
+      mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for
   # their own sake.
   binary)
     touches '.github/workflows/*' 'cmd/*' ||
-      feeds "$(job_targets binary || true) - //internal/driver/linux/..."
+      feeds "$(job_targets binary || true) - //internal/driver/linux/... -
+        //internal/modules/workloads/internal/osdrivers/linux/..."
     ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
   arm_image) feeds //images/vm-base:arm64 ;;
-  hostile) feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
-  # The Linux guest boot and local workload tests.
+  hostile)
+    feeds '//internal/driver/linux/vmsandbox/hostile:hostile_test +
+      //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test'
+    ;;
+  # The Linux guest boot and local workload tests. //test/e2e/workload runs the
+  # module's drivers, and a change to one picks what a change to the old one does.
   boot)
-    feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
+    feeds '//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test +
       //test/e2e/workload:workload_test'
     ;;
   # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.
   # The same job tests the arm64 workload bases.
   agents)
-    feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
+    feeds '//cmd/af-next:layer_amd64 + //cmd/af-next:layer_arm64_v8 +
       //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
       //images/base-ubuntu:af_arm64_v8_test'
     ;;
@@ -194,8 +271,14 @@ needs() {
 # own CHECK: a changed path shows that the file belongs to this check's system or image.
 own() {
   case $1 in
-  mac) touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ;;
-  binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
+  mac)
+    touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ||
+      osdrivers_on_mac
+    ;;
+  binary)
+    own mac || touches 'internal/driver/windows/*' '*/osdrivers/windows/*' \
+      '*_windows.*' '*_windows_*'
+    ;;
   arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;
   *)
@@ -205,18 +288,27 @@ own() {
   esac
 }
 
-choice=needs
-if [[ ${OWN_FILES_ONLY:-} == true ]]; then
-  choice=own
-  ! touches .github/workflows/ci.yml ci/select/choose-jobs.sh || all=true
-elif unlisted; then
-  all=true
-fi
+# chooses CHECK: the files in $work/changed need it.
+chooses() {
+  if [[ ${OWN_FILES_ONLY:-} == true ]]; then
+    touches .github/workflows/ci.yml ci/select/choose-jobs.sh || own "$1"
+  else
+    unlisted || needs "$1"
+  fi
+}
+
 for check; do
   value=false
   if [[ $main == true && $check == *_image ]]; then
     : # Another workflow builds the image.
-  elif [[ $all == true ]] || "$choice" "$check"; then
+  elif [[ $all == true ]]; then
+    value=true
+  elif [[ $check == mac ]] && only_test_targets; then
+    # ci.yml alone doesn't pick mac then, so the other files decide.
+    mkdir -p "$work/mac"
+    grep -vFx .github/workflows/ci.yml "$work/changed" >"$work/mac/changed" || true
+    ! (work=$work/mac && chooses mac) || value=true
+  elif chooses "$check"; then
     value=true
   fi
   echo "$check=$value"

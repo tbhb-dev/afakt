@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,16 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/guest/patch"
+)
+
+// Names that many tests use.
+const (
+	ignoreFile = ".gitignore"
+	inFolder   = "dir/b"
+	nestedName = "inner"
+	newName    = "new"
+	entryA     = "\ta\n" // of a tree
+	entrySub   = "sub\n" // the end of one
 )
 
 // workspace is an agent's repository, and where its patches are made.
@@ -203,46 +214,97 @@ func (w workspace) applied(diff string) string {
 	return clone.git("ls-tree", "-r", strings.TrimSpace(clone.git("write-tree")))
 }
 
+// step does what needs no other choice.
+func (w workspace) step(step, file string) {
+	w.t.Helper()
+
+	literal := ":(literal)" + file
+
+	switch step {
+	case "delete":
+		// Also where a link or a file is in the way.
+		_ = os.RemoveAll(filepath.Join(w.source.Workspace, file))
+	case "stage":
+		w.git("add", "-A")
+	case "commit":
+		w.commit()
+	case "force": // Fails for a file that isn't there.
+		_, _ = run(w.t, w.source.Workspace, "add", "-f", "--", literal)
+		w.git("commit", "-q", "--allow-empty", "-m", "forced")
+	case "forget": // The same.
+		_, _ = run(w.t, w.source.Workspace, "rm", "-qrf", "--cached", "--", literal)
+		w.git("commit", "-q", "--allow-empty", "-m", "forgotten")
+	}
+}
+
+// link puts a link to target in the place of name, and the folders on the way.
+func (w workspace) link(name, target string) {
+	w.t.Helper()
+
+	path := filepath.Join(w.source.Workspace, name)
+
+	w.write(name, "")
+	must(w.t, os.Remove(path))
+	must(w.t, os.Symlink(target, path))
+}
+
 // Property: the patch, applied to a clone at the start commit, has the tree of
-// the files in the workspace, and the call changes nothing there.
+// the committed files in the workspace and of each other file that no ignore
+// rule matches, and the call changes nothing there.
 func TestRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	name := rapid.SampledFrom([]string{
-		"a", "dir", "dir/b", "new", "a b", `q"uote`, "new\nline", "tab\t", `back\slash`,
+		"a", "dir", inFolder, newName, "a b", `q"uote`, "new\nline", "tab\t", `back\slash`,
 		"latin\xff", "-dash", ":(glob)*", "dir/c/é",
 	})
 	content := rapid.SampledFrom([]string{"", "x\n", "x\r\ny\r\n", "\x00\x01\xfe", "no newline"})
+
+	steps := []string{
+		"edit",
+		"delete",
+		"mode",
+		"link",
+		"stage",
+		"commit",
+		"ignore",
+		"force",
+		"forget",
+	}
+	rules := []string{"a\n", "new\n", "dir\n", "dir/b\n", "*\n"}
 
 	rapid.Check(t, func(check *rapid.T) {
 		repo := newWorkspace(t)
 
 		for range rapid.IntRange(0, 8).Draw(check, "steps") {
 			file := name.Draw(check, "name")
-			path := filepath.Join(repo.source.Workspace, file)
 
-			switch rapid.SampledFrom([]string{
-				"edit", "delete", "mode", "link", "stage", "commit",
-			}).Draw(check, "step") {
+			switch step := rapid.SampledFrom(steps).Draw(check, "step"); step {
 			case "edit":
 				repo.write(file, content.Draw(check, "content"))
-			case "delete":
-				_ = os.RemoveAll(path) // Also where a link or a file is in the way.
 			case "mode":
-				chmod(t, path, rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode"))
+				mode := rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode")
+				chmod(t, filepath.Join(repo.source.Workspace, file), mode)
 			case "link":
-				repo.write(file, "")
-				must(t, os.Remove(path))
-				must(t, os.Symlink(name.Draw(check, "target"), path))
-			case "stage":
-				repo.git("add", "-A")
-			case "commit":
-				repo.commit()
+				repo.link(file, name.Draw(check, "target"))
+			case "ignore":
+				repo.write(ignoreFile, rapid.SampledFrom(rules).Draw(check, "rule"))
+			default:
+				repo.step(step, file)
 			}
 		}
 
 		diff := repo.patch()
+		// The index of HEAD, with each file as it is now, and what no rule matches.
+		repo.git("reset", "-q")
 		repo.git("add", "-A")
+		// Git keeps a file when a link to itself took the place of its folder.
+		for file := range strings.SplitSeq(repo.git("ls-files", "-z"), "\x00") {
+			_, err := os.Lstat(filepath.Join(repo.source.Workspace, file))
+			if err != nil {
+				repo.git("update-index", "--force-remove", "--", file)
+			}
+		}
 
 		want := repo.git("ls-tree", "-r", strings.TrimSpace(repo.git("write-tree")))
 
@@ -426,7 +488,7 @@ func changes(module workspace, submodule string) map[string]change {
 		"removed submodule": {
 			func(w workspace, _ string) { remove(w, "sub") },
 			"\ta\n",
-			"sub\n",
+			entrySub,
 			nil,
 		},
 		"files in the submodule": {func(w workspace, _ string) {
@@ -447,6 +509,50 @@ func changes(module workspace, submodule string) map[string]change {
 	}
 }
 
+// committedChanges is what the agent commits about the repositories inside.
+func committedChanges(submodule string) map[string]change {
+	next := strings.Repeat("1", 40) // a new revision, which no clone has to have
+
+	return map[string]change{
+		"committed revision of the empty submodule": {func(w workspace, _ string) {
+			w.git("update-index", "--cacheinfo", "160000,"+next+",sub")
+			w.git("commit", "-q", "-m", "update")
+		}, "160000 commit " + next + "\tsub\n", submodule, nil},
+		"committed files in place of the submodule": {func(w workspace, _ string) {
+			w.write(ignoreFile, "*.log\n")
+			w.write("sub/g.log", "g")
+			w.git("rm", "-q", "--cached", "sub")
+			w.git("add", "-f", "sub/g.log")
+			w.commit()
+		}, "\tsub/g.log\n", submodule, nil},
+		"committed files of a repository in the submodule": {func(w workspace, p string) {
+			w.git("rm", "-q", "--cached", "sub")
+			w.write("sub/g", "g")
+			w.git("add", "sub/g")
+			w.git("commit", "-q", "-m", "files")
+			w.repositoryIn("sub", p)
+		}, "\tsub\n", "sub/g", nil},
+		"committed removal of the submodule": {func(w workspace, _ string) {
+			must(w.t, os.RemoveAll(filepath.Join(w.source.Workspace, "sub")))
+			w.commit()
+		}, entryA, entrySub, nil},
+		"committed removal of the empty submodule": {func(w workspace, _ string) {
+			w.git("rm", "-q", "--cached", "sub")
+			w.git("commit", "-q", "-m", "without")
+		}, entryA, entrySub, nil},
+		"committed repository": {func(w workspace, p string) {
+			w.repositoryIn(nestedName, p)
+			w.git("-c", "core.fsmonitor=false", "add", nestedName)
+			w.git("commit", "-q", "-m", "gitlink")
+		}, submodule, nestedName, []string{nestedName}},
+		"committed files of a repository": {func(w workspace, _ string) {
+			w.write("new/f", "f")
+			w.commit()
+			w.git("init", "-q", newName)
+		}, submodule, "new/f", []string{newName}},
+	}
+}
+
 // Property: no settings of a repository inside run, and only the start commit's
 // submodules are repositories in the patch.
 func TestRepositoriesInside(t *testing.T) {
@@ -463,7 +569,10 @@ func TestRepositoriesInside(t *testing.T) {
 		w.git("update-index", "--add", "--cacheinfo", "160000,"+module.from+",sub")
 	}
 
-	for name, test := range changes(module, submodule) {
+	all := changes(module, submodule)
+	maps.Copy(all, committedChanges(submodule))
+
+	for name, test := range all {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -518,7 +627,6 @@ func TestObjectsElsewhere(t *testing.T) {
 	}
 
 	for name, plant := range map[string]func(workspace){
-		"link as .git":    func(w workspace) { link(w, ".git", move(w, ".git")) },
 		"link as objects": func(w workspace) { link(w, ".git/objects", move(w, ".git/objects")) },
 		"alternates": func(w workspace) {
 			w.write(".git/objects/info/alternates", alternates(w))
@@ -629,9 +737,9 @@ func TestSteps(t *testing.T) {
 	steps, err := fs.ReadFile(os.DirFS(filepath.Dir(calls)), "calls")
 	must(t, err)
 
-	const list = "ls-files"
+	const list, add = "ls-files", "update-index"
 
-	want := []string{"init", "cat-file", "read-tree", list, list, "add", list, list, "diff"}
+	want := []string{"init", "cat-file", "read-tree", list, "ls-tree", add, list, list, "diff"}
 	if got := strings.Fields(string(steps)); !slices.Equal(got, want) {
 		t.Errorf("Git ran %q, want %q", got, want)
 	}

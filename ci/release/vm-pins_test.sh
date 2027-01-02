@@ -15,3 +15,6 @@ export PATH="$TEST_TMPDIR/bin:$PATH" HOME="$TEST_TMPDIR"
 cd "$repo"
 ci/release/vm-images.sh check
 ci/release/vm-images.sh check-hyperv
+new=internal/modules/workloads/internal/adapters/vmimage
+ci/release/vm-images.sh check "$new/images.txt"
+ci/release/vm-images.sh check-hyperv "$new/hyperv/images.txt"

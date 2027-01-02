@@ -33,13 +33,14 @@ type Options struct {
 	Limit       int
 	Output      factory.ReadOutput
 	Out, Errors io.Writer
+	Now         func() time.Time
 }
 
 // Runner lists workers.
 type Runner func(context.Context, factory.ServerWorkers, Options) error
 
 // NewCmdList constructs the list command.
-func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
+func NewCmdList(deps factory.Factory, now func() time.Time, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List the workers"
 	cmd.Long = "List the workers that the server on this computer knows from their reports, by " +
@@ -65,7 +66,7 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 
 		err = run(command.Context(), server, Options{
 			Limit: *limit, Output: mode,
-			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(),
+			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(), Now: now,
 		})
 		if err != nil {
 			return &cmdutil.ModeError{Err: err, Mode: mode.OutputMode}
@@ -108,7 +109,7 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 
 // row is one worker in the table. Every text in it can come from a worker, so
 // none of it reaches the terminal as it is.
-func row(item factory.Worker) []string {
+func row(item factory.Worker, now time.Time) []string {
 	ready := "unknown"
 
 	for _, condition := range item.Status.Conditions {
@@ -135,7 +136,7 @@ func row(item factory.Worker) []string {
 
 	reported, err := time.Parse(time.RFC3339, item.Status.ReportedAt)
 	if err == nil {
-		last = cmdutil.Age(time.Since(reported))
+		last = cmdutil.Age(now.Sub(reported))
 	}
 
 	return []string{
@@ -155,11 +156,12 @@ func orDash(text string) string {
 func writeTable(opts Options, found []factory.Worker) error {
 	const gap, labels, least, mark = 2, 5, 8, "..."
 
+	now := opts.Now()
 	rows := make([][]string, 1, 1+len(found))
 	rows[0] = []string{"NAME", "READY", "SCHEDULING", "OS", "ARCH", "LABELS", "LAST REPORT"}
 
 	for _, item := range found {
-		rows = append(rows, row(item))
+		rows = append(rows, row(item, now))
 	}
 
 	// Shorten only the labels to fit a terminal.

@@ -14,6 +14,10 @@ generated:
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: The record, order: 1}
+x-afakt-paths:
+  - internal/modules/audit/action.go
+  - internal/modules/audit/record.go
+  - internal/domain/secret/audit.go
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
@@ -34,7 +38,7 @@ An audit record is one event in the [Open Cybersecurity Schema Framework (OCSF)]
 
 ## An example
 
-An agent's program connects to a site. The supervisor writes this before it connects (with line breaks added here):
+An agent's program connects to a site. The workload proxy gives the supervisor the content of this record, and the supervisor writes it before the proxy connects (with line breaks added here):
 
 ```json
 {
@@ -139,7 +143,7 @@ When the connection closes, a second record follows. These are the fields that s
 | [Who](#the-actor) | `ai_agent`, `actor`, and `afakt.proof` |
 | The workload | `src_endpoint.uid`, or `device.uid` for a command in it |
 | What somebody acts on | `resources`, `dst_endpoint`, `query`, or `process`, by class. The first one is the main object. A push also has its commits in `resources` |
-| The bytes of a connection, as the supervisor counts them at its own end. The `bytes_in` and `bytes_out` of OCSF include the headers of packets, which it doesn't see | `traffic.data_bytes_in`, `traffic.data_bytes_out` |
+| The bytes of a connection, as the workload proxy counts them at its own end. The `bytes_in` and `bytes_out` of OCSF include the headers of packets, which it doesn't see | `traffic.data_bytes_in`, `traffic.data_bytes_out` |
 | How long something took, in milliseconds. The `duration` at the top of a record is only for [more than one event](actions.md#refusals) in OCSF | `traffic.timespan.duration` for a connection, `afakt.event_data.duration` for anything else |
 | [Allowed or denied](#the-decision), and by which rule | `action_id`, and `authorizations` |
 | In a refusal that [stands for more than one](actions.md#refusals): the count, and from when until when | `count`, `start_time`, `end_time` |
@@ -186,7 +190,7 @@ The extension also allows the OCSF profile `trace` in every class. Without that,
 - **Some classes have `actor` only with the profile `host` of OCSF.** These are Network Activity, DNS Activity, and Application Lifecycle. If such a record has an `actor`, its `metadata.profiles` also lists `host`.
 - **A person's record also has the session,** which is the sign-in in the dashboard, or the token. The name of `src_endpoint` says how they came: `socket`, `web`, `api`, or `editor`.
 - **All programs in a workload count as one actor,** the launch. Agents that an agent starts inside its workload do too. [Workload identity](../workloads/identity.md#from-the-workload-to-the-server) has the reason.
-- **The launch's own first record has the authority behind it.** Its actor is whoever created the agent or gave it more work, such as a person or another agent. OCSF calls such an authority a [`delegation`](https://schema.ocsf.io/1.10.0/objects/delegation). Here, it has the launch's ID, the start, the end if there's a limit, and in `parent_uid` the launch of the agent that asked for it. `afakt audit view` follows these records until it gets to a person, or to one that has [expired](storage.md#expiry).
+- **The launch's own first record has the authority behind it.** Its actor is whoever created the task or conversation, or sent the message that led to this launch, such as a person or another agent. OCSF calls such an authority a [`delegation`](https://schema.ocsf.io/1.10.0/objects/delegation). Here, it has the launch's ID, the start, the end if there's a limit, and in `parent_uid` the launch of the agent that asked for it. `afakt audit view` follows these records until it gets to a person, or to one that has [expired](storage.md#expiry).
 - **Later records don't repeat the `delegation`,** because its ID is the launch's, and they have that already.
 - **Something that the server does because of an earlier record has a `cause_uid`.** The third violation of a workload is the cause of its quarantine, for example.
 
@@ -246,7 +250,11 @@ Here a launch sends its first request to a model:
 
 **A grant only says that a launch could have the value.** The log can list one that never got it, but it never misses one that did. After a leak, that's the safe side.
 
-A refresh, a check, a report about usage, a token for an image, and access to a forge each have a grant with a purpose of their own. The use itself can have records too. A push is a `forge.push`, with the grant's ID in it.
+A refresh, a check, a report about usage, a token for an image, and access to a forge each have a grant with a purpose of their own.
+
+**Each delivery of a value for a workload's entry has a grant of its own,** with its own ID. It has the [instance, entry, host, secret, and version](../../../rfcs/0009-credential-brokering/requests.md#records). The server writes it before the value goes to the supervisor, and keeps the value if it can't. A second delivery, such as after a lost connection, is a new grant. Requests that use the value don't go through the server. A push still has its own record, a `forge.push` with the grant's ID in it. Other requests are only in the proxy's ordinary log, one line for each, without the query, the headers, or the body. These records come with the [step for renewal](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), and not with the first version.
+
+**Each signature has a record,** written before the server answers. It has the instance, its agent if there is one, the secret's version, and the [full hash](../../../rfcs/0009-credential-brokering/signing.md#meaning-of-a-signature) of the data. Without the record, the server doesn't sign.
 
 ## Claims
 

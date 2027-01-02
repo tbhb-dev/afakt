@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# gazelle:ignore
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# The generate target writes gen.go here, and git ignores it.
+repo_files(exclude = ["gen.go"])
+
+genrule(
+    name = "gen",
+    srcs = [
+        "oapi-codegen.yaml",
+        "//api/guest/v1:openapi",
+        "//api/guest/v1:server_openapi",
+    ],
+    outs = ["gen.go"],
+    cmd = " ".join([
+        "$(execpath @com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen)",
+        "-config $(execpath oapi-codegen.yaml)",
+        "-o $@",
+        "$(execpath //api/guest/v1:server_openapi)",
+        # The generator has a function with the name of the package's Handler.
+        # oapi-codegen leaves operation parameter structs unqualified with models off.
+        "&& sed -i.bak -e 's/^func Handler(/func plainHandler(/' -e 's/ TaskOutputParams/ externalRef0.TaskOutputParams/g' $@",
+        "&& $(execpath //cmd/apigen) -format $@",
+    ]),
+    tools = [
+        "//cmd/apigen",
+        "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",
+    ],
+)
+
+write_source_files(
+    name = "generate",
+    diff_test = False,
+    files = {"gen.go": ":gen"},
+    visibility = ["//api:__pkg__"],
+)
+
+go_library(
+    name = "guest",
+    srcs = [
+        "admission.go",
+        "calls.go",
+        "connections.go",
+        "doc.go",
+        "handler.go",
+        "lookups.go",
+        "rules.go",
+        "serve.go",
+        "streams.go",
+        "tasks.go",
+        "workspace.go",
+        ":gen",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/httpapi/guest",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/guestclient",
+        "//internal/modules/workloads",
+        "//internal/platform/safego",
+        "//internal/platform/spiffe/guestcheck",
+        "//vendor/github.com/oapi-codegen/runtime",
+    ],
+)
+
+go_test(
+    name = "guest_test",
+    srcs = [
+        "admission_internal_test.go",
+        "connections_test.go",
+        "fake_test.go",
+        "hostile_test.go",
+        "link_test.go",
+        "lookups_test.go",
+        "workspace_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    embed = [":guest"],
+    deps = [
+        "//internal/guestclient",
+        "//internal/modules/workloads",
+        "//internal/platform/spiffe/guestcheck",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

@@ -105,7 +105,7 @@ The API and model requests fail until the server resumes or someone restarts it.
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 
-Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest connection.
+Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest-supervisor connection.
 
 - **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.
@@ -122,7 +122,7 @@ A service manager can refuse a request. It can also be too slow, because a run a
 
 A reply of the wrong form is one with a status other than 200, or without JSON that has a process number above 0 in its first 4 KiB. afakt's server doesn't send such a reply. Either another program has the port, or something broke the server.
 
-Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux has no driver for the service manager, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
+Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux had no driver for the service manager then, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
 
 ## Prevention
 

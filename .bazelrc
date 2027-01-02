@@ -19,6 +19,9 @@ common:ci --remote_download_outputs=minimal
 # Most hosts hold a read-only cache token. CI's remote-cache action turns uploads
 # back on in ~/.bazelrc, which Bazel reads after this file.
 common:ci --noremote_upload_local_results
+# Bazel skips a test log over 1 MiB instead of printing it, such as the stacks of
+# a hung test. A person who reads CI's job log needs the whole of it.
+test:ci --experimental_ui_max_stdouterr_bytes=-1
 test --test_output=errors
 test --test_timeout=60,180,300,900
 # `bazel run` refuses a sharded test, so it runs every shard in one process.
@@ -47,7 +50,7 @@ build --workspace_status_command=cmd/afakt/status.sh
 # job uses it for every command, so that pull requests reuse main's results.
 # Only afakt's own packages are instrumented, so the dependencies come from the
 # cache as usual. Each test writes go.cover.
-common:cover --@rules_go//go/config:cover_packages=internal
+common:cover --@rules_go//go/config:cover_packages=internal,sdk
 common:cover --nozip_undeclared_test_outputs
 common:cover --remote_download_regex=.*/test\.outputs/go\.cover$
 # That job turns on `ci` and `cover` here. A test that starts its own Bazel
@@ -71,3 +74,6 @@ test:race --flaky_test_attempts=1
 # goroutine still runs. The detector then reports the SDK's own race. On a busy
 # machine, a step can take that long. This setting turns the limit off.
 test:race --test_env=TEMPORAL_DEBUG=1
+# A test that times out writes where each goroutine is, which takes megabytes, and
+# Bazel leaves a log of over 1 MiB out of its output.
+test:race --experimental_ui_max_stdouterr_bytes=67108864

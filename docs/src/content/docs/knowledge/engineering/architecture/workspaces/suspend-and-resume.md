@@ -71,7 +71,7 @@ They can't learn the content, or compare chunks of two disks or of two places. B
 ### The key
 
 - **Each lasting disk has a data key of 256 bits.** The server makes it with the disk, which uses that one key throughout its versions.
-- **The server keeps it encrypted,** with a key of its own in its [secret store](../secrets/stores.md): the system's keychain, or encrypted files on a Linux server.
+- **The server keeps it encrypted,** with a key of its own in its [secret store](../secrets/stores.md): the system's keychain, or the database with a key file.
 - **A worker requests it for packing or unpacking.** It keeps the key in memory for that job only, and never puts it in a file, an argument, or the environment.
 - **Deleting a workload deletes the keys of its disks.** All copies of these disks are then unreadable, also those that a registry still has.
 

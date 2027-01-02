@@ -4,20 +4,20 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { light, dark } from "@afakt/tokens/values"
-import sharp from "sharp"
+import { siteRenderer, takeFinished } from "./images.mjs"
 import { overlay } from "./links.mjs"
-import { createRenderer } from "./render.mjs"
 
-export { createRenderer, renderPlan } from "./render.mjs"
+export { createRasterizer, createRenderer, renderPlan } from "./render.mjs"
 
 function integration(parse) {
   const owners = new Map()
-  let renderer
+  let renderer, content
   function setup({ command, config, createCodegenDir, updateConfig }) {
     const dir = fileURLToPath(createCodegenDir())
     fs.mkdirSync(dir, { recursive: true })
-    renderer = createRenderer({ directory: dir, palettes: { light, dark }, version: sharp.versions })
+    renderer = siteRenderer(dir)
+    content = command === "build"
+    if (command === "build") takeFinished(config.root, dir)
     const site = { root: fileURLToPath(new URL("content/docs/", config.srcDir)), base: config.base, parse }
     updateConfig({ image: { service: { entrypoint: "@afakt/starlight-d2/png" } } })
     config.markdown.processor.options.mdastPlugins.push(({ fileURL }) => {
@@ -30,9 +30,9 @@ function integration(parse) {
         let result
         try {
           result = renderer.render(diagram)
-          // Only a build waits until after the content, in `astro:build:start`. `astro dev` reads a
-          // page's images at once, and `astro check` can end while a PNG is still being drawn.
-          if (command !== "build") renderer.finish()
+          // Only the content of a build waits, until `astro:build:start`. An `.mdx` page compiles
+          // later, `astro dev` reads images at once, and `astro check` can end while one is drawn.
+          if (!content) renderer.finish()
           return result.images
         } catch (error) {
           result = error
@@ -92,7 +92,7 @@ function integration(parse) {
   }
   return {
     name: "starlight-d2",
-    hooks: { "astro:config:setup": setup, "astro:server:setup": watch, "astro:build:start": () => renderer.finish() },
+    hooks: { "astro:config:setup": setup, "astro:server:setup": watch, "astro:build:start": () => { content = false; renderer.finish() } },
   }
 }
 

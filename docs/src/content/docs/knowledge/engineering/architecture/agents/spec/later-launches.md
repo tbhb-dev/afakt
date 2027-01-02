@@ -46,7 +46,7 @@ The harness, the accounts, the model, and the effort change with the [conversati
 
 An agent can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
 
-With `repositorySettings` as `Text` or `None`, the harness ignores these files. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
+With `repositorySettings` as `Text` or `None`, the harness ignores these files. An agent whose workload gets a copy of another one's workspace [from a snapshot](../../workloads/snapshots.md#starting-from-one), such as a reviewer with the maker's, has to use one of those.
 
 ## Trials
 

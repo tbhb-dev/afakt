@@ -189,7 +189,8 @@ genrule(
             ":agy_" + arch,
             ":agy_settings",
             ":mise_" + arch,
-            "//cmd/af:layer_" + arch,
+            "@libatomic1_%s//:data.tar.zst" % arch,
+            "//cmd/af-next:layer_" + arch,
         ],
         workdir = "/workspace",
     )

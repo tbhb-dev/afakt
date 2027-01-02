@@ -39,7 +39,7 @@ As soon as a channel has everything, the workflow starts the publication workflo
 
 A newer release of the same line takes the place of an older one in a channel **once it meets the conditions of that channel itself** (proposed). Before that, the older one goes on.
 
-- **The older one gets nothing new there.** Its review and its question for this channel end as `withdrawn`. A publication that still waits for it ends as `skipped`, or as `published` if people can already get the release at that destination. It ends as `withdrawn` if the version there still has the [mark](../publication/attempts.md#the-writes-of-an-attempt) of an undone withdrawal.
+- **The older one gets nothing new there.** Its review and its question for this channel end as `Withdrawn`. A publication that still waits for it ends as `skipped`, or as `published` if people can already get the release at that destination. It ends as `withdrawn` if the version there still has the [mark](../publication/attempts.md#the-writes-of-an-attempt) of an undone withdrawal.
 - **An attempt that runs can finish.** That includes a review by a store.
 - **Another line isn't affected.** 4.9.3 never takes the place of 5.2.1, and the other way around.
 
@@ -59,10 +59,10 @@ An attempt can fail although the destination has the files, and a failure alone 
 With the request, the release is `withdrawn` at once, and has a reason. That already stops every attempt to put it somewhere else, because [no further write](../publication/conditions.md#before-each-write) gets a permit. The workflow then does this:
 
 1. It starts the publication workflow for each destination that may have the release. If one runs already, it gets a wake. Then each of them [takes the release out](../publication/attempts.md#withdrawals).
-2. `OpenDefects` writes a `defect` for each product whose newest release has the bad code, unless there's one already. That includes the product itself, as long as its branch has the code. Work on them [waits for the operator's yes](../index.md#work-items-from-these-workflows), and the withdrawal doesn't.
+2. `OpenDefects` writes a `Defect` for each product whose newest release has the bad code, unless there's one already. That includes the product itself, as long as its branch has the code. Work on them [waits for the operator's yes](../index.md#work-items-from-these-workflows), and the withdrawal doesn't.
 3. `WarnUsers` adds the reason to the notes in a fixed form, with the versions, the effect, and the way out.
 
-Another release of the factory can contain the withdrawn one, such as an app with the library inside. Its `defect` says so, and the agent that works on it can request a withdrawal there as well. This workflow doesn't. The app may never use the bad part.
+Another release of the factory can contain the withdrawn one, such as an app with the library inside. Its `Defect` says so, and the agent that works on it can request a withdrawal there as well. This workflow doesn't. The app may never use the bad part.
 
 ### An undone withdrawal
 

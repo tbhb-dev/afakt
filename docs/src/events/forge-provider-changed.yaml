@@ -1,0 +1,14 @@
+---
+type: Event
+title: A record of a forge provider changed
+description: A forge provider is new or has changed.
+tags:
+  - work
+x-afakt-id: 01mb28st14f1ssp6v4jqz0hwtb
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.forge-provider.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a forge provider commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

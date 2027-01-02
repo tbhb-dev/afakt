@@ -6,8 +6,13 @@ x-afakt-id: 01mafxg3ztffn9t10x6n0vtpng
 x-afakt-requirement-status: approved
 x-afakt-ears:
   system: supervisor
-  shall: read a workload's data only in a process without access to the person's files or keys, or to the network
-x-afakt-reason: The program that reads a hostile workload's data is the likeliest way out.
+  shall: interpret a workload's data only in a process that can't open the person's files or start a program
+x-afakt-reason: >-
+  The program that reads a hostile workload's data is the likeliest way out. It connects
+  for the workload and has its credentials, so a guest that takes it over gets those. It
+  mustn't get the person's account. A program interprets the data as soon as something
+  that the workload wrote controls an offset, a length, a path, or what the program does
+  next. Copying all bytes of a file, or comparing them with zero, doesn't.
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/engineering/security/threats/host-process-takeover.md"
@@ -15,24 +20,15 @@ x-afakt-verification:
   file:
     method: test
     level: part
-    platforms:
-      - macOS
-      - Linux
-      - Windows
-    shows: A hostile stand-in for the process can't open a file of the person.
-  key:
+    platforms: [macOS, Linux, Windows]
+    shows: A hostile stand-in for the process can't open a file of the person or of another workload.
+  program:
     method: test
     level: part
-    platforms:
-      - macOS
-      - Linux
-      - Windows
-    shows: It can't read a key.
-  network:
+    platforms: [macOS, Linux, Windows]
+    shows: It can't start a program.
+  process:
     method: test
     level: part
-    platforms:
-      - macOS
-      - Linux
-      - Windows
-    shows: It can't open a connection.
+    platforms: [macOS, Linux, Windows]
+    shows: It can't read the memory of another process, or the arguments that one started with.

@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 1. The table in processes.md has a row for each number.
+# An arrow `a <- b` goes from b to a. Written this way, it keeps a above b.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: down
+classes: {
+  boundary.style.stroke-dash: 5
+  process.style.border-radius: 24
+  external.style.border-radius: 0
+  store: {
+    shape: cylinder
+    label.near: outside-bottom-center
+    height: 80
+    width: 170
+  }
+}
+
+control: Server boundary {
+  class: boundary
+  label.near: top-left
+  style.font-size: 16
+  stores: Secrets and database {class: store; label.near: outside-top-center}
+  server: afakt server {class: process; width: 660}
+}
+host: "Host boundary" {
+  class: boundary
+  label.near: top-left
+  style.font-size: 16
+  worker: Worker {class: process; width: 200}
+  supervisor: Supervisor {class: process; width: 460}
+  folder: Workload folder {class: store}
+  sandbox: "Sandbox boundary" {
+    class: boundary
+    label.near: bottom-left
+    style.font-size: 16
+    proxy: Workload proxy {class: process; width: 500}
+  }
+  guest: "Guest boundary" {
+    class: boundary
+    label.near: top-left
+    style.font-size: 16
+    programs: "Programs and\nguest agent" {class: process; width: 260}
+  }
+}
+internet: Internet {class: external; width: 200}
+
+control.stores -> control.server: "17\nsecrets"
+control.stores <- control.server: "18\nrecords"
+control.server -> host.worker: "1 spec"
+control.server <- host.worker: "2 reports"
+host.worker -> host.supervisor: "3 orders"
+host.worker <- host.supervisor: "4 state"
+control.server -> host.supervisor: "5 credentials"
+control.server <- host.supervisor: "6 audit\nrecords"
+host.supervisor -> host.folder: "7 logs,\nrecords"
+host.supervisor <- host.folder: "8 records"
+host.supervisor -> host.sandbox.proxy: "9 sockets,\ncredentials"
+host.supervisor <- host.sandbox.proxy: "10 events,\nlogs"
+control.server -> host.sandbox.proxy: "11 model\nanswers"
+control.server <- host.sandbox.proxy: "12 model\nrequests"
+host.sandbox.proxy -> host.guest.programs: "13 calls,\nanswers"
+host.sandbox.proxy <- host.guest.programs: "14 requests,\noutput"
+host.sandbox.proxy -> internet: "15\nrequests"
+host.sandbox.proxy <- internet: "16\nanswers"

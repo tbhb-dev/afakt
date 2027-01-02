@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "af",
+    srcs = ["module.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/af",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/knowledge/internal/adapters/gitsnapshot",
+        "//internal/modules/knowledge/internal/adapters/kbcue",
+        "//internal/modules/knowledge/internal/adapters/kbmarkdown",
+        "//internal/modules/knowledge/internal/app",
+        "//internal/modules/knowledge/internal/cli/af/kb",
+        "//internal/modules/knowledge/internal/cli/af/kb/assemble",
+        "//internal/modules/knowledge/internal/cli/af/kb/check",
+        "//internal/modules/knowledge/internal/cli/af/kb/export",
+        "//internal/modules/knowledge/internal/cli/af/kb/generate-id",
+        "//internal/modules/knowledge/internal/cli/af/kb/query",
+        "//internal/modules/knowledge/internal/domain/lint",
+        "//internal/platform/cli",
+        "//internal/platform/idbytes",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "af_test",
+    size = "small",
+    srcs = ["module_test.go"],
+    data = ["//:skills"],
+    rundir = ".",
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":af",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
+    ],
+)

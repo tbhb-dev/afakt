@@ -6,7 +6,7 @@ sidebar:
 description: "Somebody else gets the records that afakt sends to a collector, or the token for it."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-28"
+updated: "2027-01-01"
 x-afakt-id: 01map30ha1fvdszb5e6p9kbstr
 x-afakt-label: R5
 x-afakt-threat-severity: low
@@ -31,8 +31,8 @@ This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http://
 
 ## Controls
 
-Telemetry is off by default, and a record has a fixed set of fields ([C13](../controls/telemetry-off-by-default.md)).
+Telemetry is off by default, and a record of a call has a fixed set of fields ([C13](../controls/telemetry-off-by-default.md)).
 
 ## Residual
 
-`afakt` accepts `http://` for any address. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector runs on another computer. The records show which registries the user downloads from, and when.
+`afakt` accepts `http://` for any address. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector runs on another computer. The records of calls show which registries the user downloads from, and when. The log records of the server and worker show what they did, with IDs of workloads, and errors. Spans from the server add its agent launches with their times and the hosts of their repositories.

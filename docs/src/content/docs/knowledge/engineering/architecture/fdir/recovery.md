@@ -83,7 +83,7 @@ Automatic recovery can do harm by itself. It can restart something forever, or d
 | --- | --- |
 | Each action runs once for a fault. Then the checks decide. | An action that didn't help won't help the second time. |
 | One action at a time for a subject, and for anything that it shares | That way, two actions can't work against each other. |
-| One worker's computer at a time | A wrong action can't take them all down. |
+| One host at a time | A wrong action can't take them all down. |
 | The same action on the same subject three times in an hour, and the server once in an hour | Something that keeps coming back isn't fixed. |
 
 At a limit, the fault manager raises an alarm, and the restriction stays. The count for the server's restart is in a file, because it has to still be there after that restart. Erlang's supervisors have [the same kind of limit](https://www.erlang.org/doc/system/sup_princ.html): after more restarts in a short time than they allow, they give up and hand the problem one level up.

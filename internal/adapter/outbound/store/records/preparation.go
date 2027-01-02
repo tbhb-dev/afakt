@@ -34,8 +34,8 @@ type preparedSpec struct {
 func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error) {
 	var none worker.Preparation
 
-	start, startErr := s.databaseID("workload_start", claim.StartID)
-	holder, holderErr := s.databaseID("worker", claim.WorkerID)
+	start, startErr := s.database.ID("workload_start", claim.StartID)
+	holder, holderErr := s.database.ID("worker", claim.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -48,7 +48,7 @@ func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Prep
 	)
 
 	// One statement checks and reads at one moment.
-	err = s.db.QueryRowContext(ctx, `SELECT w.spec, s.image_digest FROM workload_starts s
+	err = s.database.DB.QueryRowContext(ctx, `SELECT w.spec, s.image_digest FROM workload_starts s
 		JOIN workloads w ON w.id=s.workload_id JOIN workers k ON k.id=s.worker_id
 		WHERE s.id=$1 AND k.id=$2 AND k.removed_at IS NULL AND k.report_run=$3
 		AND s.reservation_no=$4 AND s.state IN ('reserved','claimed')
@@ -80,7 +80,7 @@ func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Prep
 // absentOr returns [workload.ErrNotFound] for a start that doesn't exist, and
 // otherwise the given error.
 func (s Store) absentOr(ctx context.Context, start string, otherwise error) error {
-	_, err := startWorkload(ctx, s.db, start)
+	_, err := startWorkload(ctx, s.database.DB, start)
 	if errors.Is(err, workload.ErrNotFound) {
 		return err
 	}

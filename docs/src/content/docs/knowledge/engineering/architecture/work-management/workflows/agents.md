@@ -41,24 +41,24 @@ These are the calls from the [design of agents](../../agents/execution.md#agents
 
 | Work | Agent |
 | --- | --- |
-| `build`, `fix`, `research`, and the repair of a draft | The **maker**. An item has one for each target branch, and a pull keeps the one that built it. A person's request without a work item gets a new one, and its pull keeps that one too |
-| `write` | First a new one, and then always the same for this item or goal |
-| `plan` | First a new one, and then whichever wrote the last version of the plan |
-| `verify`, `validate` | Each time a new one, which had no part in the work |
-| `review` | For each review a new one, and never a maker |
+| `Build`, `Fix`, `Research`, and the repair of a draft | The **maker**. An item has one for each target branch, and a pull keeps the one that built it. A person's request without a work item gets a new one, and its pull keeps that one too |
+| `Write` | First a new one, and then always the same for this item or goal |
+| `Plan` | First a new one, and then whichever wrote the last version of the plan |
+| `Verify`, `Validate` | Each time a new one, which had no part in the work |
+| `Review` | For each review a new one, and never a maker |
 
 **The maker stays,** because it knows the code and why it's like that. A new one takes over in these cases:
 
 1. Since the maker got its first work, the plan has changed.
-2. Its next work needs other rights or another agent profile. An agent's rights [never widen](../../agents/identity.md).
+2. Its next work needs different work grants or another agent profile. Work management gives that work to a new agent. A conversation can still gain rights through an [authorized, recorded change of its profile](../../agents/tasks-and-conversations.md#changes-of-a-conversations-profile). A task's agent can't gain rights, and workflows don't make such a change.
 3. Somebody has deleted the maker.
 4. Its last two reviews have both asked for changes.
 
 After a third refusal, there's a question, whoever the maker is. Each new maker gets the records, with all findings and answers, but not the conversation of the earlier one. It uses the same provider if that one is free, because each further provider that helps [can't review the pull](../../agents/identity.md#providers).
 
-**`write` and `plan` go back to the same agent after a refusal.** Only the second and third case lead to a new one there.
+**`Write` and `Plan` go back to the same agent after a refusal.** Only the second and third case lead to a new one there.
 
-**A reviewer gets `Send` only to complete its own verdict,** when that's missing or invalid. The next review goes to a new agent, which finds all earlier findings in the records and doesn't need the old conversation. Besides, the agent of an outdated review may still be at work, and couldn't take a second launch. For `verify` and `validate`, the agent completes a missing result in the same way.
+**A reviewer gets `Send` only to complete its own verdict,** when that's missing or invalid. The next review goes to a new agent, which finds all earlier findings in the records and doesn't need the old conversation. Besides, the agent of an outdated review may still be at work, and couldn't take a second launch. For `Verify` and `Validate`, the agent completes a missing result in the same way.
 
 ### What carries over
 

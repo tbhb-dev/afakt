@@ -1,0 +1,67 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "process",
+    srcs = [
+        "identity_darwin.go",
+        "identity_linux.go",
+        "identity_windows.go",
+        "parents.go",
+        "parents_darwin.go",
+        "parents_linux.go",
+        "parents_unix.go",
+        "parents_windows.go",
+        "process.go",
+        "process_darwin.go",
+        "process_linux.go",
+        "process_unix.go",
+        "process_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/process",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/jobobject/host",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "process_test",
+    srcs = [
+        "elevated_test.go",
+        "parents_darwin_internal_test.go",
+        "parents_internal_test.go",
+        "parents_internal_windows_test.go",
+        "parents_test.go",
+        "parents_unix_test.go",
+        "process_darwin_test.go",
+        "process_internal_windows_test.go",
+        "process_linux_test.go",
+        "process_test.go",
+        "process_unix_test.go",
+        "process_windows_test.go",
+    ],
+    embed = [":process"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

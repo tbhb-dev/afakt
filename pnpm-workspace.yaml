@@ -1,4 +1,5 @@
 packages:
+  - api
   - design
   - design/agent-use
   - design/packages/tokens
@@ -13,6 +14,7 @@ packages:
   - design/packages/starlight-sidebar
   - design/packages/starlight-theme
   - docs
+  - sdk/ts
   - web
 
 allowBuilds: {}
@@ -23,7 +25,7 @@ allowBuilds: {}
 # the index metadata, so pin both.
 overrides:
   'pagefind@1.6.0': 1.5.2
-  '@pagefind/default-ui@1.6.0': 1.5.2
+  '@pagefind/default-ui@1.6.0': 1.6.0
   # svgo 4.1.0, the newest, asks for css-what 7 and css-select 6, and css-select 6
   # for domutils 3. The fixes are only in css-what 8.1.0 and domutils 4.1.0
   # (GHSA-2xp8-p559-r942, GHSA-42h4-gpjh-8xhf, and seven more). css-select 7 asks

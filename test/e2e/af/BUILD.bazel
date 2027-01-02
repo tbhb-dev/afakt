@@ -8,6 +8,12 @@ package(default_visibility = ["//:__pkg__"])
 
 repo_files()
 
+# The new tree's af runs the same hook calls.
+exports_files(
+    ["testdata/agent-check-command.txt"],
+    visibility = ["//cmd/af-next:__pkg__"],
+)
+
 go_test(
     name = "af_test",
     srcs = [
@@ -20,6 +26,7 @@ go_test(
         "//:.claude/settings.json",
         "//:.codex/hooks.json",
         "//cmd/af",
+        "//cmd/af-next:af",
     ],
     embedsrcs = [
         "testdata/kb-assemble.txt",
@@ -36,6 +43,7 @@ go_test(
         "testdata/agent-check-command.txt",
     ],
     env = {
+        "AF_IMAGE_TEST_BINARY": "$(rootpath //cmd/af-next:af)",
         "AF_TEST_BINARY": "$(rootpath //cmd/af)",
     },
     rundir = ".",

@@ -3,7 +3,7 @@
 
 direction: down
 
-worker: Worker,\nor afakt with --local
+worker: Worker
 supervisor: afakt-workload\n(workload supervisor)
 
 sandbox: AppContainer {
@@ -11,6 +11,8 @@ sandbox: AppContainer {
   proxy: afakt-workload-proxy\n(workload proxy)
 }
 
+internet: Internet
+server: afakt server
 service: afakt's service\n(later)
 hcs: Host Compute Service
 
@@ -22,7 +24,18 @@ account: Own account {
 }
 
 worker -> supervisor: control socket
-supervisor <-> sandbox.proxy: pipes
+supervisor -> sandbox.proxy: "sockets, messages\n(planned)" {
+  style.stroke-dash: 4
+}
+sandbox.proxy -> supervisor: "messages\n(planned)" {
+  style.stroke-dash: 4
+}
+sandbox.proxy -> internet: "requests, TCP and UDP\n(planned)" {
+  style.stroke-dash: 4
+}
+sandbox.proxy -> server: "model requests, HTTP/2\n(planned)" {
+  style.stroke-dash: 4
+}
 supervisor -> service: verb, workload ID
 service -> hcs: whole configuration
 supervisor -> hcs: first iteration,\nthrough the group {

@@ -289,8 +289,8 @@ x-afakt-rules:
     reason: A person with a broken configuration can still read both.
     verification:
       - method: test
-        program: //test/e2e/afakt:afakt_test
-        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` and `afakt-worker` print their text and succeed.
+        program: //test/e2e/afakt-next:afakt-next_test
+        shows: With a broken file in `AFAKT_NEXT_CONFIG`, `afakt-next --version`, `afakt-next config --help`, and `--version` and `--help` of `afakt-server-next` and `afakt-worker-next` print their text and succeed.
       - method: inspection
         shows: The `version` command and the help of every other command print their text without a call of the loader.
   configuration-035:
@@ -327,7 +327,7 @@ x-afakt-rules:
         shows: Without `server.socket`, the server gets the default socket only if `unauthenticated_binds` has `unix`.
       - method: test
         program: //internal/bootstrap/localworkload:localworkload_test
-        shows: A local workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says.
+        shows: A workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says.
       - method: inspection
         shows: The database file in `run` is `server.db`.
       - method: test
@@ -350,14 +350,14 @@ x-afakt-rules:
         shows: The code that runs as a Windows service writes its state and its logs to the two folders that the loader builds from `FOLDERID_ProgramData`.
   configuration-040:
     level: must
-    rule: On macOS, use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit.
+    rule: On macOS, use `afakt/ID/control` under the temporary directory that macOS assigns to the user so workload sockets fit the 103-byte path limit.
     reason: A workload can't start if the path of its socket is longer than macOS allows.
     verification:
       - method: test
         program: //internal/bootstrap/localworkload:localworkload_test
         shows: The path of the control socket fits the limit, and the sockets stay in one place whatever `TMPDIR` says.
       - method: inspection
-        shows: The control socket of a local workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
+        shows: The control socket of a workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
   configuration-041:
     level: must
     rule: On Windows, save contexts beside the user file.

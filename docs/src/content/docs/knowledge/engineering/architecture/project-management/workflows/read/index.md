@@ -33,14 +33,14 @@ These pages have the rest:
 
 ## States
 
-![Read starts in waiting. When a record is due, reading gets it from the forge, and storing changes afakt's records. After that, it's waiting again, also if storing had to set the entry aside. Without an answer, or if only this record fails, reading goes back to waiting. If the forge refuses the credentials, reading leads to locked-out, and so does waiting when another workflow got that refusal. Once the port has removed the mark of the refusal, locked-out leads to waiting.](./states.d2)
+![Read starts in Waiting. When a record is due, Reading gets it from the forge, and Storing changes afakt's records. After that, it's Waiting again, also if Storing had to set the entry aside. Without an answer, or if only this record fails, Reading goes back to Waiting. If the forge refuses the credentials, Reading leads to LockedOut, and so does Waiting when another workflow got that refusal. Once the port has removed the mark of the refusal, LockedOut leads to Waiting.](./states.d2)
 
 | State | What happens |
 | --- | --- |
-| `waiting` | The list doesn't have an entry that's due, the calls have run out, or the forge doesn't answer |
-| `reading` | The adapter gets one record. Its history and the accounts behind it come along |
-| `storing` | afakt compares it with its own record, and changes that |
-| `locked-out` | The forge has refused the credentials |
+| `Waiting` | The list doesn't have an entry that's due, the calls have run out, or the forge doesn't answer |
+| `Reading` | The adapter gets one record. Its history and the accounts behind it come along |
+| `Storing` | afakt compares it with its own record, and changes that |
+| `LockedOut` | The forge has refused the credentials |
 
 The end isn't in the diagram, because the removal of the integration can follow any state.
 
@@ -48,18 +48,18 @@ The end isn't in the diagram, because the removal of the integration can follow 
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
-| Start | The integration is there | `waiting` | Reads the list |
-| `waiting` | An entry is due, and there's a call for it | `reading` | Takes the [first in the order](#order-and-share) |
-| `waiting` | Another workflow got a refusal of the credentials | `locked-out` | Doesn't call the forge |
-| `reading` | The forge has answered | `storing` | Hands over a reference to the answer, because text from outside [doesn't go into the history](../../../workloads/launchers.md#content-stays-out-of-workflows) |
-| `reading` | The forge doesn't have the record | `storing` | Reads the repository too, and counts the record as gone only if that works |
-| `reading` | The forge doesn't answer, or allows no more calls | `waiting` | Stops for all entries. It goes on at the time that the forge gave, or else asks every minute whether it may. The entry keeps its place, and this doesn't count as a failure of it |
-| `reading` or `storing` | [Only this record fails](../common-rules.md#time-limits) | `waiting` | Sets the entry aside for 10 minutes, and goes on with the next. After the third failure in a row, the integration shows it, and it's due again only after a new event or the next comparison |
-| `reading` | The forge refuses the credentials | `locked-out` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
-| `storing` | afakt has the change | `waiting` | Takes the entry off the list, unless a new event has raised its [generation](../../integration-service/intake.md#the-services-own-tables) during the read |
-| `storing` | It belongs to a record that afakt doesn't have yet, such as the issue of a comment | `waiting` | Puts that one on the list, and notes in this entry that it waits for it. This entry isn't due before afakt has the other record |
-| `storing` | The forge no longer has the record | `waiting` | Marks the record as gone, if afakt has one. The entry goes, and so do those that wait for it |
-| `locked-out` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `waiting` | Goes on with the list |
+| Start | The integration is there | `Waiting` | Reads the list |
+| `Waiting` | An entry is due, and there's a call for it | `Reading` | Takes the [first in the order](#order-and-share) |
+| `Waiting` | Another workflow got a refusal of the credentials | `LockedOut` | Doesn't call the forge |
+| `Reading` | The forge has answered | `Storing` | Hands over a reference to the answer, because text from outside [doesn't go into the history](../../../workloads/launchers.md#content-stays-out-of-workflows) |
+| `Reading` | The forge doesn't have the record | `Storing` | Reads the repository too, and counts the record as gone only if that works |
+| `Reading` | The forge doesn't answer, or allows no more calls | `Waiting` | Stops for all entries. It goes on at the time that the forge gave, or else asks every minute whether it may. The entry keeps its place, and this doesn't count as a failure of it |
+| `Reading` or `Storing` | [Only this record fails](../common-rules.md#time-limits) | `Waiting` | Sets the entry aside for 10 minutes, and goes on with the next. After the third failure in a row, the integration shows it, and it's due again only after a new event or the next comparison |
+| `Reading` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the provider or the connection |
+| `Storing` | afakt has the change | `Waiting` | Takes the entry off the list, unless a new event has raised its [generation](../../integration-service/intake.md#the-services-own-tables) during the read |
+| `Storing` | It belongs to a record that afakt doesn't have yet, such as the issue of a comment | `Waiting` | Puts that one on the list, and notes in this entry that it waits for it. This entry isn't due before afakt has the other record |
+| `Storing` | The forge no longer has the record | `Waiting` | Marks the record as gone, if afakt has one. The entry goes, and so do those that wait for it |
+| `LockedOut` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `Waiting` | Goes on with the list |
 | Any | Somebody removed the integration | The end | Finishes its entry |
 
 **A renewed entry stays.** Suppose that somebody pushes while afakt reads the pull. The event for that push raises the entry's [generation](../../integration-service/intake.md#the-services-own-tables), so Read gets the pull once more and doesn't miss the last change.

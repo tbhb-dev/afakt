@@ -15,7 +15,7 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "test/e2e/workload/workload_test.go#TestSupervisorConnections"
+  - test: "test/e2e/workload/connections_test.go#TestSupervisorConnections"
     shows: real-guest
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialDeadline"
     shows: stand-in
@@ -133,4 +133,4 @@ For a refused address or internal name, the supervisor records the first refusal
 
 ### Not built yet
 
-The plan still has a status of its own for a refused address in the guest connection, and a line for the end of each connection. Today, only `ID.model.log` has a line for one that succeeds, so a workload without an LLM profile has none. A name that a rule refuses would look like one that doesn't exist.
+The plan still has a status of its own for a refused address in the guest-proxy connection, and a line for the end of each connection. Today, only `ID.model.log` has a line for one that succeeds, so a workload without an LLM profile has none. A name that a rule refuses would look like one that doesn't exist.

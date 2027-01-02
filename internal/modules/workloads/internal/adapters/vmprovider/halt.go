@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"context"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// stopFunc accepts a stop on conn, if there is one, and stops the guest. kill
+// skips the guest's sync. Otherwise it writes the result of the sync to conn
+// before it returns.
+type stopFunc func(kill bool, conn net.Conn)
+
+// halt is the supervisor's stop state. A kill overrides a shutdown in progress.
+type halt struct {
+	stopped, forced context.Context //nolint:containedctx // Signals one process's stop.
+	stop, force     context.CancelFunc
+	settled         chan struct{}
+	saved           bool
+	replies         sync.WaitGroup
+	joining         sync.Mutex // Orders each new reply before or after settled.
+	// lapsed closes, with lapse, once a stop leaves no time for the patch anymore.
+	lapsed chan struct{}
+	lapse  func()
+	// records are those of the instance whose patch is due at its end, or nil.
+	records *recorder
+	// main ends the main process of a workload from the server within a grace
+	// period. It's nil until that process can get a signal.
+	main atomic.Pointer[func(grace time.Duration)]
+}
+
+func newHalt() *halt {
+	made := new(halt)
+	made.settled, made.lapsed = make(chan struct{}), make(chan struct{})
+	made.stopped, made.stop = context.WithCancel(context.Background())
+	made.forced, made.force = context.WithCancel(context.Background())
+	made.lapse = sync.OnceFunc(func() { close(made.lapsed) })
+
+	return made
+}
+
+// request accepts before it stops, because stopping can end this process. A
+// shutdown that comes after the end isn't accepted: nothing waits for its reply.
+func (h *halt) request(kill bool, conn net.Conn) {
+	if kill {
+		if conn != nil {
+			_, _ = conn.Write([]byte{'K'})
+		}
+
+		h.force()
+		h.stop()
+
+		return
+	}
+
+	if !h.join() {
+		return
+	}
+	defer h.replies.Done()
+
+	_, _ = conn.Write([]byte{'S'})
+
+	h.stop()
+	<-h.settled
+
+	result := byte('u')
+	if h.saved {
+		result = savedResult
+	}
+
+	// A client that doesn't read can't hold up the end.
+	_ = conn.SetWriteDeadline(time.Now().Add(answerLimit))
+	_, _ = conn.Write([]byte{result})
+}
+
+// join makes settle wait for one more reply. It reports whether it still can.
+func (h *halt) join() bool {
+	h.joining.Lock()
+	defer h.joining.Unlock()
+
+	select {
+	case <-h.settled:
+		return false
+	default:
+		h.replies.Add(1)
+
+		return true
+	}
+}
+
+// settle records whether the guest saved its disks and sends the replies.
+func (h *halt) settle(saved bool) {
+	h.joining.Lock()
+	h.saved = saved
+	close(h.settled)
+	h.joining.Unlock()
+
+	h.replies.Wait()
+}

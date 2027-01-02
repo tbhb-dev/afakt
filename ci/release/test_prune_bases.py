@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 PATH = "/orgs/tbhb-dev/packages/container/afakt-base-alpine"
-OUTBOUND = "internal/adapter/outbound"
 SHALLOW = ("git", "rev-parse", "--is-shallow-repository")
 FETCH = ("git", "fetch", "--quiet", "origin", "main")
 LOG = (
@@ -63,6 +62,7 @@ class Registry:
     """
 
     def __init__(self) -> None:
+        self.package = "base-alpine"
         self.versions: dict[int, dict] = {}
         self.indexes: dict[str, list[dict]] = {}
         self.layers: dict[str, list[dict]] = {}
@@ -70,6 +70,7 @@ class Registry:
         self.commits: dict[str, float] = {}
         self.read: list[str] = []
         self.deleted: list[int] = []
+        self.gone: set[str] = set()  # What any run deleted.
         self.stop_after = 1000
         self.after: dict[tuple[str, ...], Callable[[], None]] = {}
         self.answers: dict[tuple[str, ...], str | None] = {
@@ -87,7 +88,7 @@ class Registry:
             HEAD_PIN_FILE: "",
         }
 
-    def __call__(self, *args: str) -> str:
+    def __call__(self, *args: str, **_: object) -> str:
         answer = self.answers.get(args, self.answer(args))
         if answer is None:
             raise subprocess.CalledProcessError(1, args)
@@ -96,6 +97,8 @@ class Registry:
         return answer
 
     def answer(self, args: tuple[str, ...]) -> str | None:
+        # The constants name base-alpine, whichever package the registry has.
+        args = tuple(arg.replace(self.package, "base-alpine") for arg in args)
         if args == COMMITS:
             ages = self.commits.items()
             now = self.now.timestamp()
@@ -106,7 +109,9 @@ class Registry:
             versions = list(self.versions.values())
             # The last version of a page is on the next one, too.
             return json.dumps([versions[:2], versions[1:]])
-        if args[:3] == FETCH_MANIFEST and FETCH_MANIFEST not in self.answers:
+        # The registry no longer has a deleted manifest, so reading one fails.
+        stored = args[:3] == FETCH_MANIFEST and args[3] not in self.gone
+        if stored and FETCH_MANIFEST not in self.answers:
             name = args[3].removeprefix(IMAGE)
             self.read.append(name)
             # An image that isn't an index has no manifests.
@@ -116,6 +121,7 @@ class Registry:
         if "DELETE" in args and len(self.deleted) < self.stop_after:
             self.deleted.append(int(args[-1].removeprefix(f"{PATH}/versions/")))
             del self.versions[self.deleted[-1]]
+            self.gone.add(f"{IMAGE}{digest(self.deleted[-1])}")
             return ""
         return None
 
@@ -157,9 +163,16 @@ class Registry:
         layer = {"digest": blob or digest(count), "size": gigabytes * 10**9}
         self.layers[digest(count)] = [layer]
 
+    def wait(self, days: int) -> None:
+        """Let time pass for every version and commit."""
+        for version in self.versions.values():
+            created = datetime.fromisoformat(version["created_at"])
+            version["created_at"] = (created - timedelta(days=days)).isoformat()
+        self.commits = {commit: age + days for commit, age in self.commits.items()}
+
     def prune(self, *args: str) -> list[int]:
         """Run the script and return what it deleted."""
-        sys.argv = ["prune_bases.py", "base-alpine", *args]
+        sys.argv = ["prune_bases.py", self.package, *args]
         self.deleted = []
         prune_bases.main()
         return self.deleted
@@ -257,10 +270,51 @@ def test_a_platform_goes_if_every_index_that_lists_it_goes(registry: Registry) -
     assert sorted(registry.prune()) == sorted(old)
 
 
-@pytest.mark.parametrize("tag", ["latest", "stable"])
+@pytest.mark.parametrize("tag", ["latest", "next", "stable"])
 def test_another_tag_keeps_all_of_an_image(registry: Registry, tag: str) -> None:
     registry.publish(10, 400, registry.tag(1, 400), tag)
     assert not registry.prune()
+
+
+def test_old_next_image_goes_and_unknown_next_commit_stays(registry: Registry) -> None:
+    old = registry.publish(10, 30.1, f"next-{registry.tag(10, 30.1)}")
+    kept = registry.publish(20, 29.9, f"next-{registry.tag(20, 29.9)}")
+    unknown = registry.publish(30, 400, "next-v0.1.0-dev.30_abcdef0")
+    assert registry.prune() == old
+    assert set(registry.versions) == {*kept, *unknown}
+
+
+def test_ceiling_keeps_newest_of_today_and_newest_next(registry: Registry) -> None:
+    old_today = registry.publish(10, 6, registry.tag(10, 6))
+    new_today = registry.publish(20, 5, registry.tag(20, 5))
+    old_next = registry.publish(30, 4, f"next-{registry.tag(30, 4)}")
+    new_next = registry.publish(40, 3, f"next-{registry.tag(40, 3)}")
+    for platform in (13, 23, 33, 43):
+        registry.weigh(platform, 11)
+    assert registry.prune() == [*old_today, *old_next]
+    assert set(registry.versions) == {*new_today, *new_next}
+
+
+def test_pinned_next_image_stays_under_ceiling(registry: Registry) -> None:
+    pinned_next = registry.publish(10, 5, f"next-{registry.tag(10, 5)}")
+    old_next = registry.publish(20, 4, f"next-{registry.tag(20, 4)}")
+    new_next = registry.publish(30, 3, f"next-{registry.tag(30, 3)}")
+    registry.answers[PIN_FILE] = digest(10)
+    for platform in (13, 23, 33):
+        registry.weigh(platform, 10)
+    assert registry.prune() == old_next
+    assert set(registry.versions) == {*pinned_next, *new_next}
+
+
+def test_the_newest_and_a_pinned_next_hyperv_image_stay(registry: Registry) -> None:
+    registry.package = "vm-base-hyperv-amd64"
+    today = registry.publish(10, 40, "latest", registry.tag(10, 40))
+    pinned_next = registry.publish(20, 39, f"next-{registry.tag(20, 39)}")
+    old_next = registry.publish(30, 38, f"next-{registry.tag(30, 38)}")
+    new_next = registry.publish(40, 37, "next", f"next-{registry.tag(40, 37)}")
+    registry.answers[PIN_FILE] = digest(20)
+    assert registry.prune() == old_next
+    assert set(registry.versions) == {*today, *pinned_next, *new_next}
 
 
 def test_a_running_publication_loses_nothing(registry: Registry) -> None:
@@ -282,6 +336,27 @@ def test_a_later_run_finishes_an_interrupted_one(registry: Registry, stop: int) 
     assert registry.deleted == old[:stop]
     registry.stop_after = 1000
     assert sorted(registry.prune()) == sorted(old[stop:])
+    assert set(registry.versions) == set(kept)
+
+
+# The ceiling takes young images, so an interrupted run leaves young manifests.
+@pytest.mark.parametrize("stop", range(9))
+def test_a_later_run_reads_what_an_interrupted_ceiling_run_left(
+    registry: Registry, stop: int
+) -> None:
+    old = registry.publish(10, 5)
+    kept = registry.publish(20, 4, registry.tag(20, 4), "latest")
+    for platform in (13, 23):
+        registry.weigh(platform, 15)
+    registry.stop_after = stop
+    with pytest.raises(subprocess.CalledProcessError):
+        registry.prune()
+    assert registry.deleted == old[:stop]
+    registry.stop_after = 1000
+    registry.prune()
+    assert set(kept) <= set(registry.versions)
+    registry.wait(30)  # Only their age shows that the manifests are left over.
+    registry.prune()
     assert set(registry.versions) == set(kept)
 
 
@@ -325,6 +400,7 @@ def test_a_run_reads_only_the_signatures_that_it_takes(
         (HEAD_PIN_FILE, None),
         *((command, None) for command in (COUNT, LIST, FETCH_MANIFEST)),
         ((*FETCH_MANIFEST, f"{IMAGE}sha256:{13:064x}"), None),  # One platform.
+        ((*FETCH_MANIFEST, f"{IMAGE}sha256:{12:064x}"), None),  # A signature's.
     ],
 )
 def test_an_unclear_answer_deletes_nothing(
@@ -593,14 +669,21 @@ def test_a_shallow_clone_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("folder", "count"), [("vmimage", 3), ("cloudhypervisor/boottest", 1)]
+    ("folder", "count"),
+    [
+        ("internal/adapter/outbound/vmimage", 3),
+        (
+            "internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest",
+            1,
+        ),
+    ],
 )
 def test_each_pin_file_counts(
     main: Path, monkeypatch: pytest.MonkeyPatch, folder: str, count: int
 ) -> None:
     # Under another name, the file's images would expire.
-    source = Path(prune_bases.__file__).parents[2] / OUTBOUND / folder
-    shutil.copytree(source, main / OUTBOUND / folder)
+    source = Path(prune_bases.__file__).parents[2] / folder
+    shutil.copytree(source, main / folder)
     commit(main)
     checkout(main, monkeypatch)
     assert len(pinned()) == count

@@ -17,8 +17,6 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/list_test.go#TestLocalLLMProfile"
     shows: stand-in
-  - test: "test/e2e/afakt/afakt_test.go#TestScripts"
-    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:

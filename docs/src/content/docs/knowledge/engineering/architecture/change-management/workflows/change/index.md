@@ -57,9 +57,9 @@ The diagram shows the way to `dropped` only from `ready`, and leaves out the way
 | `preparing` | For the third time in a row, a launch or an attempt has failed, afakt has [refused the agent](../common-rules.md#agents), a reviewer has asked for changes, or the targets looked different | `asking` | Asks the operator. The question has the three reasons and a recommendation |
 | `preparing` | The agent can't go on without an answer, such as what [a target that afakt can't read](../targets.md#targets-that-afakt-cant-read) looks like | `asking` | Waits for the answer to the agent's question |
 | `asking` | An answer is there | `preparing` | Starts `prepare` with the question and the answer. If the question was about the third failure in a row, the count starts again |
-| `checking` | A part is missing, or the verdict is `changes-requested` | `preparing` | Starts `prepare` with the missing parts or the findings. If a person wrote the steps, it waits for them instead |
-| `checking` | Nobody has to decide, or a reviewer has to and the verdict is `approved` | `ready` | Works out the conditions |
-| `checking` | The steps are up to the operator, and the verdict is `approved` | `deciding` | Asks the operator, with the steps, the verdict, and a recommendation. If a yes for this version still counts, it goes straight on to `ready` |
+| `checking` | A part is missing, or the verdict is `ChangesRequested` | `preparing` | Starts `prepare` with the missing parts or the findings. If a person wrote the steps, it waits for them instead |
+| `checking` | Nobody has to decide, or a reviewer has to and the verdict is `Approved` | `ready` | Works out the conditions |
+| `checking` | The steps are up to the operator, and the verdict is `Approved` | `deciding` | Asks the operator, with the steps, the verdict, and a recommendation. If a yes for this version still counts, it goes straight on to `ready` |
 | `deciding` | The answer is yes | `ready` | Works out the conditions |
 | `deciding` | The answer is no | `preparing` | Starts `prepare` with the operator's words |
 | `ready` | Only a look at a target without an integration is missing | `ready` | Asks a person for their [observation](../targets.md#targets-that-afakt-cant-read) |
@@ -70,7 +70,7 @@ The diagram shows the way to `dropped` only from `ready`, and leaves out the way
 | `ready` | The version says `stay`, and a check fails or runs out of time | `preparing` | Starts `prepare` with the result |
 | `running` | The attempt has `succeeded` | `done` | Runs `FinishChange` |
 | `running` | The attempt is `undone` or `halfway` | `preparing` | Starts `prepare` with [the results](#after-an-attempt) |
-| Any but `running` | Somebody edits the reason, the targets, or the steps | `checking`, or `preparing` if there are no steps | The old review ends as outdated, and a question about the old version as withdrawn. With a new target, the next `prepare` gets [a new agent](../common-rules.md#agents) |
+| Any but `running` | Somebody edits the reason, the targets, or the steps | `checking`, or `preparing` if there are no steps | The old review ends as `Outdated`, and a question about the old version as `Withdrawn`. With a new target, the next `prepare` gets [a new agent](../common-rules.md#agents) |
 | Any but `running` | Somebody drops the change, or [a newer release](permission.md#newer-releases) takes its place. No attempt of it still has targets | `dropped` | Cancels its review and its agent, and waits until both have stopped. Then it runs `DropChange`. [Faults](faults.md#faults) can end the workflow here |
 
 **An edit during an attempt doesn't change that attempt.** It carries out the version that it started with. If the attempt fails, the edited version is the one that counts.
@@ -95,7 +95,7 @@ The agent for `prepare` gets the result of each step, with its evidence. It leav
 | --- | --- |
 | A new version | The steps were wrong, or the targets look different now |
 | The statement that the same version can run again | The cause was outside the change, and it's over. The agent says which one |
-| A reason to drop the change | It can't work. A release has a defect, for example, and the agent has written a `defect` for it |
+| A reason to drop the change | It can't work. A release has a defect, for example, and the agent has written a `Defect` for it |
 
 After a `halfway` attempt, the agent looks at the targets before anything else. If afakt can't read one of them, it asks a person. Only a new version can follow then, as [the attempt page](../attempt/going-back.md#after-a-halfway-attempt) says. When that one starts, it [takes the targets over](../targets.md#who-has-a-target).
 

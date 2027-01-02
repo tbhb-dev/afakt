@@ -15,6 +15,9 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
+x-afakt-paths:
+  - internal/driver/macos/vz/
+  - internal/modules/workloads/internal/osdrivers/macos/vz/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
@@ -38,11 +41,11 @@ x-afakt-relations:
 
 On a Mac, afakt runs each workload in a virtual machine of Apple's [Virtualization framework](https://developer.apple.com/documentation/virtualization). It's part of macOS, and an ordinary account can use it.
 
-Apple runs each virtual machine in a process of its own and confines that process, so afakt only has to confine its own two. A hostile guest attacks the proxy first, because that reads everything the guest sends. One mechanism of macOS confines it well enough: a sandbox profile that denies by default.
+Apple runs each virtual machine in a process of its own and confines that process, so afakt only has to confine its own two. A hostile guest attacks the proxy first, because that reads everything the guest sends. To keep it from files and programs, macOS has one mechanism that works: a sandbox profile that denies by default.
 
 This page covers what's special about macOS. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [Linux](linux-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
+![The worker talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own, and passes sockets and messages through a pipe to afakt-workload-proxy, which has a stricter profile and connects to the Internet and to the server. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects over a socket of afakt-workload, which passes it on to the proxy. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
 
 ## Comparison
 
@@ -52,7 +55,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 
 | Process | Program | Started by |
 | --- | --- | --- |
-| Supervisor | `afakt-workload` | The worker, or `afakt` with `--local` |
+| Supervisor | `afakt-workload` | The worker |
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `com.apple.Virtualization.VirtualMachine`, part of macOS | macOS, when the supervisor creates the virtual machine |
 
@@ -66,7 +69,7 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 
 - **The supervisor needs the entitlement** [`com.apple.security.virtualization`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.virtualization). Without it, the framework refuses to create a virtual machine.
 - **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself needs cgo too, for the keychain.
-- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-server` as `dev.tbhb.afakt-server`, `afakt-worker` as `dev.tbhb.afakt-worker`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afakt-server`, `afakt-worker`, and `afaktup` don't. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
+- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-server` as `dev.tbhb.afakt-server`, `afakt-worker` as `dev.tbhb.afakt-worker`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afakt-server`, `afakt-worker`, and `afaktup` don't. Until [the new programs](../../../rfcs/0018-module-layout/index.md) replace these, a release also has `af-next`, `afakt-next`, `afakt-server-next`, `afakt-worker-next`, `afakt-workload-next`, `afakt-workload-proxy-next`, and `afaktup-next`, each signed the same way as `dev.tbhb.` and its name. Of them, only `afakt-workload-next` gets the entitlement. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
 
 ## Confinement
 
@@ -78,7 +81,7 @@ The virtual machine gets a short list of devices, so there's little to attack. [
 
 ### Proxy
 
-The proxy applies this profile to itself with `sandbox_init`. It does so once it has its pipes, and before it reads the first byte from the guest.
+The sandbox around the proxy comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than the two processes. The proxy applies this profile to itself with `sandbox_init`. It does so once it has its pipe and sockets, and before it reads the first byte from the guest.
 
 ```scheme
 (version 1)
@@ -87,15 +90,23 @@ The proxy applies this profile to itself with `sandbox_init`. It does so once it
 (allow process-info* (target self))
 (deny sysctl-read)
 (allow signal (target self))
+(allow network-outbound
+  (require-all (remote tcp) (socket-protocol IPPROTO_TCP))
+  (require-all (remote udp) (socket-protocol IPPROTO_UDP)))
+(deny network-outbound (remote ip "localhost:*"))
 ```
 
+- **The proxy may connect over TCP and UDP only.** Files, programs, other processes, Unix sockets, Mach services, and listeners stay refused. A [trial on macOS](../../../rfcs/0019-workload-trust-boundary/processes.md#trials-of-this-design) ran this profile, line for line, with a program that had an ad hoc signature. Nobody has tried it with a Developer ID or notarized. In the trial, the profile refused every try of a hostile program at files, programs, other processes, Unix sockets, and Mach services.
+- **A rule for IP as a whole, `(remote ip)`, also allowed a ping** in the trial. Naming TCP and UDP isn't enough either. `(remote ip)` and `(remote udp)` each also allowed outgoing Internet Control Messages (ICMP), and ICMPv6. With `(remote ip)`, 20 tries raised the host's count of answered pings by 20. With this profile, they raised it by 0.
+- **The last rule refuses the Mac's loopback and its own addresses,** which afakt refuses to a guest anyway. In the trial, over TCP and UDP, it refused `127.0.0.1`, `::1`, and the Mac's own addresses. The proxy then can't dial a server on the same Mac, and the [supervisor opens that connection](../../../rfcs/0019-workload-trust-boundary/processes.md#the-socket-of-the-proxy-server-connection). It has to be the last rule. After `(allow network-outbound (remote ip))`, the same rule had no effect in the trial and gave no error, and nobody knows why. Whoever changes the rules above it has to try the loopback again.
+- **The build has to set [`x509usefallbackroots=1`](../../../rfcs/0019-workload-trust-boundary/processes.md#before-the-proxy-locks-itself-in).** Otherwise, Go asks a service of the system for the authorities, and the profile refuses that.
 - **`(deny default)` isn't enough.** It still lets a process list the others and look up their paths. The lines on `process-info*` close that.
 - **`sysctl-read` has to be off.** It returns the arguments and the environment of every process of the same user. Go needs it only while it starts, before the profile applies.
 - **Secrets never go into arguments or the environment.** Other programs of the user can read those, whatever this profile says.
 
 The supervisor starts the proxy with a **memory limit** of 256 MiB, through `taskpolicy -m`. macOS then ends the proxy if it uses more. Nobody has checked yet whether Apple documents the interface behind that tool. Threads have no limit, because `ulimit -u` counts all processes of the account. That's an accepted gap. In a test with 1,000 threads, timers in other programs were 1 ms late at most.
 
-**The proxy tests its sandbox** (proposed). Before it reports that it's ready, it tries to open a file and to read the process list. Then it tries to start a program and to connect to the loopback address. If any of that works, it exits, and no virtual machine starts.
+**The proxy tests its sandbox.** Before it reports that it's ready, it tries to open a file and to read the process list. Then it tries to start a program. If any of that works, it exits, and no virtual machine starts.
 
 ### Supervisor
 
@@ -137,7 +148,7 @@ This profile has parameters:
 - **`file-issue-extension`** lets the framework pass the files on to the hypervisor process.
 - **`(target children)`** lets the supervisor end the proxy. Without it, the proxy ran on in 6 of 6 tries.
 - **The last three rules are untested as written.** The tests had the control socket in `@WL@`, and no server.
-- **A profile has no rule for public addresses alone.** The supervisor may connect anywhere, and checks the network rules itself.
+- **The supervisor only needs the server** by its socket or its address. The line with `remote ip` still allows every address, and nobody has written a narrower one yet. The proxy makes all other connections, and checks the network rules and addresses itself.
 
 ### The interface behind it
 
@@ -184,7 +195,7 @@ The driver configures the framework with these parts:
 
 The guest always connects to the host. The supervisor listens on vsock port 29173 of the virtual machine's [socket device](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice), and gets each connection from the framework as an object. Other processes of the host can't reach that port.
 
-- **The supervisor keeps the object** and copies the bytes to the proxy. The object owns the socket, and closes it when it goes away.
+- **The supervisor sends the proxy a copy of the connection's file descriptor,** and reads nothing from it. The object owns the socket. Until the instance ends, the supervisor keeps the object.
 - **At most 4 connections wait to authenticate at a time** (proposed). The supervisor accepts every connection at once and closes any above that limit. This way, the library never keeps a connection that nobody takes. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
 - **Use version 4 of that library,** never version 3. The old one closed a descriptor twice. The second close could hit the control socket, and the supervisor then stopped answering. In a test, 6 of 240 rounds hung that way, and none of 240 with version 4.
 
@@ -193,7 +204,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Folder | Contents |
 | --- | --- |
 | `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
-| `state/ID/` in that folder | Disks and configuration for one local workload, along with the logs of its main processes |
+| `state/ID/` in that folder | Disks and configuration for one workload, along with the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
 | `~/Library/Logs/dev.afakt/` | One log for each supervisor, and the last 5 of failed starts |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
@@ -211,7 +222,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Power off in the guest | The framework reports the new state | Not measured |
 | The supervisor crashes | macOS ends the hypervisor process | 8 ms |
 
-**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay and use the CPU, but it can't reach anything. The worker looks for such processes and kills them. With `--local`, the next `afakt` command does it (proposed).
+**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay, use the CPU and the network, and keep the workload's credentials. One that hangs can run on too. The worker looks for such processes and kills them, so it has to know the proxy's process ID.
 
 ## Host requirements
 
@@ -254,6 +265,7 @@ The list is a proposal. If one check fails, this Mac can't run virtual machines.
 - **A flaw in Apple's process or its sandbox.** afakt has no layer of its own around it.
 - **A change in macOS that nobody notices.** The tests reduce this risk and don't remove it.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
+- **A compromised proxy's connections.** It has a network and the workload's credentials.
 
 The isolation level is `full`, because the system confines each virtual machine by itself.
 
@@ -272,7 +284,6 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 - a supervisor with a virtual machine, when `launchd` stops the worker
 - the profiles with a Developer ID signature and the hardened runtime
 - the proxy's own test
-- the guest's connection through pipes. The tests for the sandbox passed on the socket itself
 - a disk that joins while the supervisor is in its sandbox
 - an address of Internet Protocol version 6 (IPv6) against the [built-in deny list](network-egress.md#built-in-deny-list)
 - a proxy that ignores its closed pipe and keeps running after its supervisor stops
@@ -281,7 +292,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 
 ## In the first iteration
 
-The first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
+On `main`, the first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's no proxy.** The supervisor reads the guest's messages itself.
 - **The supervisor has no sandbox** until the code contains the profiles. A guest that takes it over has the rights of your account.

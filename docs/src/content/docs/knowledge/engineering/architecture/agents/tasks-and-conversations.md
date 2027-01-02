@@ -6,6 +6,9 @@ x-afakt-id: 01mb1aay5je2jvehh22terxntc
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/server/interrupted-turn.yaml
+    - ../../../../../../requirements/server/agent-goes-on.yaml
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -141,7 +144,7 @@ Tasks and conversations differ here on purpose, since nobody may be watching a t
 
 **A task continues by itself,** `interruptionLimit` times, once by default. With the default [continuation policy](#continuation-policy), the new instance loads the conversation. Its prompt is like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `Failed` with the reason `Interrupted`.
 
-A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
+A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../../requirements/server/interrupted-turn.yaml) says that afakt doesn't send that turn's message again, apart from a task's `spec.prompt` where the new conversation doesn't hold the task. A task may get one new message about the interruption.
 
 Hitting a provider's limit doesn't count as a crash. If a turn ends because of one, a new launch continues the work on [another account of the list](#llm-profiles), unless the task or conversation asked for one account in `spec.agent.llmProfile`. In that case, or with no other account free, it [continues](../../../../../../requirements/server/agent-goes-on.yaml) when the provider answers again. Neither counts against the limit.
 
@@ -153,7 +156,7 @@ With a lost host, somebody decides first, as [Crashes](../workloads/instances.md
 - **Record.** Each change is a new `metadata.generation`, and the server keeps every version.
 - **A newer version of the same profile** needs a change too. The caller writes its `generation` into the spec.
 - **When.** The running turn ends first. Then the server ends the instance. It creates the next one at once if a message waits, and otherwise with the next message, so that no machine boots for nobody.
-- **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `Interrupted`. This also applies to a change that adds some rights and takes others away.
+- **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the change is to a restriction that the harness gets when it starts, the server ends the instance and marks the turn `Interrupted`. This also applies to a change that adds some rights and takes others away.
 - **The status says what's in force.** `status.agent.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
 
 **A change of `harness`, `model`, or `effort` always needs a new instance,** because the harness has to restart. A change of `llmProfile` or `llmProfiles` needs one only if the running instance has an account that's no longer allowed.

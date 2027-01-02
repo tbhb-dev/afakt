@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package cli_test
+
+import (
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/creack/pty"
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/platform/cli"
+)
+
+const (
+	columns   = 91
+	claudeKey = "CLAUDECODE"
+)
+
+// terminal returns the program's side of a new terminal.
+func terminal(t *testing.T) *os.File {
+	t.Helper()
+
+	person, program, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip("this system has no pseudo-terminal")
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = program.Close()
+		_ = person.Close()
+	})
+
+	err = pty.Setsize(person, &pty.Winsize{Rows: 30, Cols: columns, X: 0, Y: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return program
+}
+
+func regularFile(t *testing.T) *os.File {
+	t.Helper()
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = file.Close() })
+
+	return file
+}
+
+// A command must not ask a question that nobody can see or answer, or one that an agent
+// or CI would answer. Each refusal here differs in one thing from a case that may ask.
+func TestInteractive(t *testing.T) {
+	t.Parallel()
+
+	screen, file := terminal(t), regularFile(t)
+
+	for _, test := range []struct {
+		name      string
+		stdin     io.Reader
+		stderr    io.Writer
+		variables map[string]string
+		want      bool
+	}{
+		{"a person", screen, screen, nil, true},
+		{"human output", screen, screen, map[string]string{outputKey: cli.ModeHuman}, true},
+		{"JSON output", screen, screen, map[string]string{outputKey: cli.ModeJSON}, false},
+		{"plain output", screen, screen, map[string]string{outputKey: cli.ModePlain}, false},
+		{"CI", screen, screen, map[string]string{"CI": "true"}, false},
+		{"an agent", screen, screen, map[string]string{"AI_AGENT": "1"}, false},
+		{"Claude Code", screen, screen, map[string]string{claudeKey: "1"}, false},
+		{"Codex", screen, screen, map[string]string{"CODEX_THREAD_ID": "1"}, false},
+		{"input from a file", file, screen, nil, false},
+		{"input from a reader", strings.NewReader("y\n"), screen, nil, false},
+		{"no input", nil, screen, nil, false},
+		{"errors to a file", screen, file, nil, false},
+		{"errors to a writer", screen, io.Discard, nil, false},
+	} {
+		got := cli.RegisterOutputFlags(new(cobra.Command), prefix).
+			Interactive(test.stdin, test.stderr, environment(test.variables).Getenv)
+		if got != test.want {
+			t.Errorf("%s: Interactive = %t", test.name, got)
+		}
+	}
+}
+
+func TestReadOutput(t *testing.T) {
+	t.Parallel()
+
+	screen := terminal(t)
+	agent := map[string]string{claudeKey: "1"}
+
+	for _, test := range []struct {
+		name      string
+		out       io.Writer
+		variables map[string]string
+		format    string
+		agent     bool
+		width     int
+	}{
+		{"a terminal", screen, nil, cli.ModeHuman, false, columns},
+		{"an agent", screen, agent, cli.ModeJSON, true, columns},
+		{"a file", regularFile(t), nil, cli.ModePlain, false, 0},
+		{"a writer", io.Discard, nil, cli.ModePlain, false, 0},
+	} {
+		root := new(cobra.Command)
+
+		got, err := environment(
+			test.variables,
+		).ReadOutput(cli.RegisterOutputFlags(root, prefix), test.out)
+		if err != nil || got.Format != test.format || got.Agent != test.agent ||
+			got.Width != test.width {
+			t.Errorf("%s: got %+v, %v", test.name, got, err)
+		}
+	}
+}
+
+func TestReadOutputInvalid(t *testing.T) {
+	t.Parallel()
+
+	p := environment(map[string]string{outputKey: "yaml"})
+
+	_, err := p.ReadOutput(cli.RegisterOutputFlags(new(cobra.Command), prefix), io.Discard)
+	if _, ok := errors.AsType[*cli.FlagError](err); !ok {
+		t.Errorf("got %v, want a usage error", err)
+	}
+}

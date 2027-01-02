@@ -12,14 +12,29 @@ go_test(
     name = "workload_test",
     size = "medium",
     timeout = "long",
-    srcs = ["workload_test.go"],
+    srcs = [
+        "connections_test.go",
+        "workload_test.go",
+    ],
     data = [
+        "//cmd/af-next",  # keep
         "//cmd/afakt",  # keep: the script stages the release files
+        "//cmd/afakt-next",  # keep
+        "//cmd/afakt-server-next",  # keep
+        "//cmd/afakt-worker-next",  # keep
         "//cmd/afakt-workload",  # keep
+        "//cmd/afakt-workload-next",  # keep
+        "//cmd/afakt-workload-proxy-next",  # keep
         "@cloud_hypervisor//file",  # keep
     ],
     embedsrcs = ["testdata/local.txt"],
     env = {
+        "AFAKT_NEXT_TEST_AF": "$(rootpath //cmd/af-next)",
+        "AFAKT_NEXT_TEST_CLI": "$(rootpath //cmd/afakt-next)",
+        "AFAKT_NEXT_TEST_PROXY": "$(rootpath //cmd/afakt-workload-proxy-next)",
+        "AFAKT_NEXT_TEST_SERVER": "$(rootpath //cmd/afakt-server-next)",
+        "AFAKT_NEXT_TEST_SUPERVISOR": "$(rootpath //cmd/afakt-workload-next)",
+        "AFAKT_NEXT_TEST_WORKER": "$(rootpath //cmd/afakt-worker-next)",
         "AFAKT_TEST_CLI": "$(rootpath //cmd/afakt)",
         "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
         "AFAKT_TEST_SUPERVISOR": "$(rootpath //cmd/afakt-workload)",

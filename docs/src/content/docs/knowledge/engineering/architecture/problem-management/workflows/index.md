@@ -33,7 +33,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 | Problem workflow | The work service | A problem opens, also when it opens again |
 | Work of the kind `investigate` | The problem workflow | The problem has [a reason and the turn](problem/investigation.md#the-start-of-an-investigation) |
 | Review of an explanation, or of a proposal to accept a problem | The problem workflow | A version needs a verdict |
-| Work of the kind `verify` for an explanation | The problem workflow | The fixes are in use, and [a test decides](problem/fixes.md#the-watch-or-a-test) |
+| Work of the kind `Verify` for an explanation | The problem workflow | The fixes are in use, and [a test decides](problem/fixes.md#the-watch-or-a-test) |
 | Work item workflow | The work service, as for every item | The problem workflow has written the item for a fix |
 | Change workflow | The work service, as for every change | An `investigate` agent has requested a change in a test environment |
 | Question workflow | The work service, as for every question | An agent or the problem workflow asks |
@@ -52,7 +52,7 @@ The [signs](../problems.md#when-afakt-opens-a-problem) that lead to a call are i
 | --- | --- |
 | An incident | The [workflow for incidents](#what-incidents-have-to-deliver) |
 | A failed launch, check, or merge | The work service, when it stores the failure. For a check on a target branch, it waits until [the repeat](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) has passed. For the first one, it only stores what failed. The second one within 90 days, for another subject, opens the problem, with both as cases |
-| The same failure again, although its cause has a `defect` | For an incident, its workflow, once it's `restored`. The older `defect` doesn't count as a known cause (proposed). For any other failure, the work service, without waiting for a second one |
+| The same failure again, although its cause has a `Defect` | For an incident, its workflow, once it's `restored`. The older `Defect` doesn't count as a known cause (proposed). For any other failure, the work service, without waiting for a second one |
 | A failure that a finished work item should have ended | The same |
 | A budget that runs out | The program that works out the objectives |
 | A suspicion | The person or the agent that has it, with a command |
@@ -72,8 +72,8 @@ What happens next depends on the problem that it finds:
 
 The workflows for incidents are a design of their own. This side expects the following from them:
 
-1. **They call `AddCase` at two points.** One is when the incident is `restored` and nobody knows the cause. The other is after the time to watch, if there's no `defect` for the cause, or nobody other than the responder has approved it.
-2. **They leave the problem workflow and its agents to this side.** An incident can be `closed` as soon as the problem or the `defect` is there. By then, nobody has to know the cause.
+1. **They call `AddCase` at two points.** One is when the incident is `restored` and nobody knows the cause. The other is after the time to watch, if there's no `Defect` for the cause, or nobody other than the responder has approved it.
+2. **They leave the problem workflow and its agents to this side.** An incident can be `closed` as soon as the problem or the `Defect` is there. By then, nobody has to know the cause.
 3. **Each incident says what failed.** The [comparison of failures](gaps.md#gaps-in-the-model) needs that. The investigation also needs the product, the places, the suspects, and the timeline.
 4. **They save what a step would delete.** The incident workflow does that before every step that would destroy logs, and it takes a minute at most. This is the first step of the [response to incidents](../../incident-management/response.md#order-of-steps). It also applies after a step that failed, after a handover, and after an incident opens again.
 5. **At its start, an incident only reads.** Its workflow looks for the problem with the same key, in the same order as `AddCase`, and gives the workarounds to the responder. That doesn't add a case.

@@ -31,6 +31,18 @@ x-afakt-code:
     names: [unresolved]
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
+  - file: cmd/afakt-server-next/run.go
+    names: [start]
+  - file: internal/platform/health/health.go
+    names: [Handler, readyz]
+  - file: internal/platform/health/registry.go
+    names: [Ready]
+  - file: internal/platform/events/nats/bus.go
+    names: [Start, Connected]
+  - file: internal/platform/temporalserver/server.go
+    names: [Start]
+  - file: internal/modules/models/internal/app/modelrequest.go
+    names: [unresolved]
 ---
 
 # A built-in service stops working
@@ -43,7 +55,7 @@ By default, Temporal, the message bus and the database all run inside the server
 
 ## Effect
 
-The server says that it's ready while it can't do its job, which hides the problem. If that's the built-in Temporal, nobody can start an agent or read a result until the restart, and a launch that runs can end without a result. A server without a folder for data [loses all launches and their results](agent-result-lost.md) at the restart. Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
+The server says that it's ready while it can't do its job, which hides the problem. If that's the built-in Temporal, nobody can start an agent or read a result until the restart, and a launch that runs can end without a result. A server without a folder for data [loses all launches and their results](agent-result-lost.md) at the restart. Severity is 4 because people lose that work. If the message bus fails, a signed webhook about a pull request gets status 503, and the server can't store or read the inputs and outputs of workloads.
 
 ## Cause
 
@@ -58,9 +70,9 @@ None.
 
 ## Detection
 
-The server doesn't notice by itself. `/readyz` and `/api/v1/health` still answer 200. `/readyz` checks services that run outside the server, and whether [the server's own files](server-folder-deleted.md) are still there. It doesn't check whether the built-in services still work.
+The health routes don't show it. `/readyz` and `/api/v1/health` still answer 200. `/readyz` checks services that run outside the server, and whether [the server's own files](server-folder-deleted.md) are still there. It doesn't check whether the built-in services still work.
 
-Only a request that needs the failed service shows it:
+If the database or the message bus fails, the server's log can have `couldn't look for silent reservations, and tries again` or `couldn't clean up workload content, and tries again`. A request that needs the failed service shows it too:
 
 - **Temporal doesn't answer.** The start of an agent launch, or a read of its result, fails with status 503 and `temporal-unavailable`. The message is `Temporal did not acknowledge the launch` or `Temporal didn't answer`.
 - **The server can't read the database.** Model requests fail with status 503, `database-unavailable`, and `afakt can't read its database`. Most requests about secrets, LLM profiles, and new agent launches fail with status 500.

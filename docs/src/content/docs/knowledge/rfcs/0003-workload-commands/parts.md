@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Parts kept and removed
-description: Each goroutine, timer, channel, state and check of app/workload after the change, with the caller or case that needs it, and what goes.
+description: Each timer, goroutine, and state of the command line, the server, and the guest, with the case that needs it, and what goes.
 x-afakt-id: 01mawqpb0dfg8bctxpj1ggpm9h
 generated:
   by: claude-code/claude-opus-5-5
@@ -15,6 +15,22 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-6
       at: "2026-12-28T06:50:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T02:35:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T03:30:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T19:50:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 4}
@@ -25,79 +41,60 @@ sidebar: {order: 4}
 
 # Parts kept and removed
 
-## Kept, with who needs each one
+The command line and the server are two programs. Each has its own parts. Existing names come from the remaining local code in `internal/modules/workloads/internal/app`, and from the old tree in `internal/app/workload` where the new tree no longer has them. `startGrace` and `exitWait` are new names in this RFC. [Commands](commands.md#packages) says where the parts go.
 
-| Part | In | The caller or case that needs it |
-| --- | --- | --- |
-| `async` | `exec.go` | Waiting beside a signal for a call that can hang: `Enter`, a start, or a `KILL` to a silent supervisor |
-| The select on `ctx.Done()` | `enter` | `Enter` can block on a configured pipe before it looks at the context. `TestInterruptedBeforeStart`, for an `Enter` that hangs |
-| The one read of `ctx.Err()` | `enter` | A signal that came while `Enter` answered still counts. `TestInterruptedBeforeStart`, for an `Enter` that answers |
-| `running`, from `WithCancel(WithoutCancel(ctx))` | `execute` | A signal goes to the guest instead of dropping the stream. The cancel is the one `begin` calls for the first signal |
-| The goroutine for `Wait`, and `done` | `follow` | `follow` and `interrupt` both watch the end |
-| `endDue`, and the check of `len(signals) == 0` | `follow` | Ctrl-C also ends the program before `exec` in a pipe, and its signal must count before the end of the input. `TestInputEnd` |
-| The `KILL` after a read error | `follow` | The command mustn't take a part of its input for the whole. Fault page `command-input-cut` |
-| `started` and the two selects | `begin` | A signal cancels a start that can hang, and a second one ends the wait. `TestExecInterruptedDuringStart`, `TestInterruptedDuringKill` |
-| `time.After(startGrace)` | `begin` | A start can go on after its cancel, and the person has pressed Ctrl-C only once. `TestBeginStuckStart` |
-| `killWithin(killGrace)` | `begin` | `Start` can succeed right before the cancel. The fault page `client-disconnects` promises 1 s |
-| `time.After(limit)`, and the case for a signal | `killWithin` | A silent supervisor mustn't keep the person waiting, and a second signal ends the wait. `TestKillWithin` |
-| `stopped`, an `atomic.Bool` | `inputReader` | The loop sets it after a signal, and the goroutine that copies reads it. After a signal, no input goes |
-| The goroutine that copies the input | `passInput` | Standard input can block without end, and the loop must still take a signal |
-| The goroutine for `Close` | `inputReader.end` | `Close` sends the end of the input over the stream, and a send waits while the command doesn't read. A signal mustn't wait for it |
-| The goroutine that sends the signal | `interrupt` | The send mustn't delay a second signal |
-| The grace timer and the end timer | `interrupt` | `B6`: `KILL` after 3 s, then up to 1 s for the end, or no wait after a second signal |
-| The stream's context, from `WithCancel(WithoutCancel(caller))` | `interact` | The stream of the shell ends when `interact` ends it. A signal arrives on the channel |
-| `waiting`, and `input` set to nil | `converse` | The first cause counts, and an end of the input that waits beside a signal counts before it. The loop then waits only for the exit or its limit. `TestShellSignaled`, `TestShellStalledOutput` |
-| `late`, from `time.After(exitWait)` | `converse` | `Wait` can't return while nobody takes the shell's output. `TestShellStalledOutput` |
-| `cut` | `converse` | The cause waits for the exit, and a known status comes back. `TestShellKeepsStatusAfterInputError`, `TestShellLeaveAfterEnd` |
-| `cancel()` after each cause | `converse` | A shell's `Wait` can wait for its client until the stream ends. Without it, `TestShellKeepsStatusAfterInputError` deadlocks |
-| The case for the terminal | `afterCut` | A closed terminal leaves the shell running. `B14` |
-| `killWithin(killWait)` | `afterCut` | The `KILL` after the leave keys or a signal gets 0.5 s for its answer. `B9`. `TestShellLeave/silent_workload` took from 0.50 s to 0.57 s in a trial |
-| The goroutine, its recover, and the panic in `get` | `waitAsync` | A panic in `Wait` must reach the caller, whose deferred restore then runs. `TestShellRestoresTerminalAfterPanic` |
-| A context of its own, and the wait for `reading` | `console` | The reader must stop before the restore, or it takes the person's next keys |
-| `ended`, with room for one | `console` | The input reports its end once, without blocking the reader |
-| The goroutines for reading and sizing | `console` | Keys and sizes flow beside the loop |
-| `sizing`, with `time.After(killWait)` | `console` | A resize can wait as long as a program doesn't read its input, and in `run` the stream is still open. `TestShellResize`, `TestRunRestoresTerminal/second_signal` |
-| The loop on `ctx.Err()` | `followSize` | A change can wait beside the end of the context |
-| The goroutine for writes, and its queue of 1024 | `copyInput` | The leave keys must work while the shell takes no input |
-| The loops on `ctx.Err()` | `copyInput`, `writeInput` | The restore ends both |
-| The goroutine of `mainWait.run`, and `started` | `wait`, `mainWait.run` | The start of `run` can wait for a guest that never answers |
-| The recover and the panic | `mainWait.run`, `mainWait.finish` | The terminal gets its mode back after a panic. `TestRunRestoresTerminal/panic` |
-| `interrupted` | `mainWait` | The second signal stops the wait. `B2` |
-| The goroutines that send a signal and `KILL` | `mainWait.signal`, `wait` | Neither send may delay a second signal, and `Attached.Signal` can wait for the start |
-| `killDue` and `killed` | `mainWait` | The first signal sets a `KILL` for 10 s later, and `killed` keeps the advice about memory away. `TestWaitKill` |
-| `endDue`, and the check of `len(signals) == 0` | `wait`, `mainWait.onInputErr` | As in `exec`. `B3` |
-| The `KILL` | `mainWait.openKeyboard` | Without its terminal, the program would wait for keys without end |
-| The branch for the terminal | `mainWait.onInputErr` | A terminal that's gone returns `stopped waiting` and leaves the end to the supervisor |
-| The limit of 5 minutes | `sendRepository` | A copy to a guest that stops answering ends after 5 minutes. `TestSendRepositoryLimit` |
-| `KILL`, cancel, and `Wait` after a failed read of the bundle | `sendRepository` | Deleting the workload can fail, and the script mustn't wait for input without end |
-| `failed` | `shellInput` | A failed write is the script's to explain, and a failed read alone cuts the copy |
-| A context that nothing cancels | `killFailedCopy` | afakt deletes the workload after a canceled copy too. `B12` |
-| The limit of 30 s for the removal | `AttendHeadless` | A supervisor can hang after the worker's context ended. `TestAttachedCleanup` |
-| A poll every 20 ms, for up to 1 s | `whyKilled` | The exit record can arrive after the status. `TestWhyKilled` |
-| The goroutine and its two channels | `Interrupts` | A first and a second signal fit before anyone reads, and the stop waits until the goroutine has ended. `TestSignals`, `TestInterruptsStop` |
+## Command line
+
+| Part | The case that needs it |
+| --- | --- |
+| The subscription to signals, with room for two | A second signal means more than the first |
+| The goroutine that copies the input | Standard input can block without end, and the loop must still take a signal |
+| `endDue`, 0.1 s, and the check for a waiting signal | Ctrl-C also ends the program before `exec` in a pipe, and the signal must count before the end of the input |
+| `stopped` in the input reader | After a signal or a lost connection, no input goes |
+| The goroutine that sends the signal | The request must not hold up a second signal |
+| The wait for the end after a signal, 4 s for `exec` | A server or guest that doesn't answer must not keep the person waiting |
+| `startGrace`, 2 s | An interrupted start can go on, and the person pressed Ctrl-C only once |
+| The wait for the server after a second signal, 2 s | A server that never answers mustn't keep the person waiting |
+| The key of a request that creates a workload or a command | A lost answer mustn't make a second one, and the command line needs the ID |
+| The key watch for Ctrl-P Ctrl-Q | The leave keys can arrive in more than one read |
+| The queue of writes to the stream, 1,024 reads | The leave keys must work while the command takes no input |
+| `exitWait`, 0.25 s | A shell that ends right before the person leaves still gives its status |
+| The restore that waits for the reader | The reader must stop first, or it takes the person's next keys |
+| The wait for a resize, at most 500 ms | A send can block while nothing takes it, and the terminal still has to come back |
+| The recover and the panic | The terminal gets its mode back after a panic |
+| The position, and the 30 s to connect again | A short break mustn't lose output or end a command |
+
+## Server
+
+| Part | The case that needs it |
+| --- | --- |
+| The command's ID and record, made before the start | The audit record comes first, and a signal before the stream needs an ID |
+| One stream to the guest for each command | More than one person can watch, and the guest allows only three extra streams |
+| One writer for each command | Two people's keys would mix in a shell |
+| The wait of 60 s for a silent guest | `exec` and `shell` must fail in place of waiting without end |
+| The 30 s for the client of a foreground `run`, with a `Ping` every 10 s | A short break of the network doesn't stop the command, and a client that vanished does |
+| The mark of a stop, with its time | The worker can be away when somebody presses Ctrl-C |
+| A short wait for the main process's end before it sends a 137 | The command can end before the server hears why |
+
+## Supervisor and guest
+
+| Part | The case that needs it |
+| --- | --- |
+| The supervisor's timer for `terminationGrace` | A command that ignores the stop's signal |
+| The guest's timer for `killAfter` | A command that ignores Ctrl-C, when the client has gone to sleep |
 
 ## Removed, and why nothing needs it
 
-| Part | Step | Why nothing needs it |
-| --- | --- | --- |
-| `workspaceGuest` | 1 | A wrapper that set one field. `exec` and `shell` set the folder themselves |
-| `await` | 1 | `enter` does the same in fewer lines |
-| The status parameter of `whyKilled` | 1 | Both callers check the status first |
-| `passBundle`, `stopRepositoryCopy`, and the close in a goroutine | 1 | A dropped stream never ends the guest's input. `KILL`, cancel, and `Wait` in sequence cover a failed deletion |
-| The guard for a nil guest | 1 | `Launch` never returns a nil guest without an error |
-| `guestSignal` | 2 | The driver turns each host signal into a `workload.Signal` |
-| `syscall.SIGKILL` in `killed.go`, and `command.go` in `app/workload` | 2 | Both are values of the domain now |
-| `terminalFD int`, the assertion to `*os.File`, and `Fd()` | 3 | The terminal takes the reader and checks it itself |
-| `ended` and `canceled`, the check of `ctx.Err()`, and the `KILL` without a limit, in `begin` | 4 | After `Enter`, the channel alone counts, and `killWithin` sets the limit |
-| `killUnreachable` | 4 | It worked out from two contexts what the case of the loop already knows |
-| The callback and `sync.OnceValue` of `console` | 4 | A channel replaces the callback, and the one deferred call of `interact` restores once |
-| `time.AfterFunc` and the atomic `killed` | 5 | The loop alone reads and sets the timer and the flag |
-
-## Tests that change in step 4
-
-- **`TestFailedByContext` goes,** and so do the context events of `TestExecInterruptedDuringStart`. Both imitated a signal that also ended the context, and after `Enter` no signal does.
-- **`TestKillUnreachableWait` becomes `TestKillWithin`.**
-- **`TestConsoleRestoresAfterEnd`** checks one restore, and an input that didn't report anything.
-- **The scenarios `canceled` and `killed` of `TestShellRestoresTerminal`** send a signal instead of canceling the context. A test's deadline no longer ends a shell that's stuck.
-- **New:** `TestBeginEndsAtOnce`, `TestBeginStuckStart`, `TestShellSignaled`, `TestShellStalledOutput`, and `TestShellTerminalReadFails`.
-- **Unchanged, byte for byte:** `TestShellLeaveAfterEnd`, `TestShellKeepsStatusAfterInputError` with its fake `deafShell`, and `TestShellLosesTerminal`.
+| Part | Why nothing needs it |
+| --- | --- |
+| `Local.Enter` and `enter` | The server knows from its records whether a workload takes commands, and refuses the request if it doesn't |
+| The life pipe from the command line to the supervisor | The command line doesn't start the supervisor. The server counts the 30 s. The worker's own pipe to its supervisor is another thing |
+| `Local.Exited` and the poll of the main process's exit record in `whyKilled` | The command line can't read that record. The main process's end comes to the server through the supervisor and worker, and a command's end comes through the workload proxy. The server sends the reason with the command's end |
+| `interruptGrace` in the command line | The guest keeps the time |
+| `killTimer` and `killed` of `mainWait` | The stop has the time, and the server records that it came from a stop |
+| The `KILL` after the leave keys (gone from the new tree with `killUnreachable`, still in `internal/app/workload`) | Whoever leaves a shell doesn't end it. In `workload_shell.go`, `killWait` now only bounds the wait for the last resize on restore |
+| `errTerminalRead` against `errLeft` | Both leave, so nothing tells them apart |
+| The `KILL` after a failed write to the shell (gone from the new tree, still in `internal/app/workload`) | A failed write is a lost connection, and the command line connects again |
+| `running`, from `context.WithoutCancel` for the guest's stream | The command doesn't depend on the client's stream |
+| The scripts for `create --repo` (`sendRepository` and `killFailedCopy` remain only in `internal/app/workload`) | The guest fills the workspace before the first container starts |
+| `Attached.Close` (`AttendHeadless` and `removeLimit` remain only in `internal/app/workload`) | A launch goes through the server, and no program attends it over a pipe. What's left goes with the switch |

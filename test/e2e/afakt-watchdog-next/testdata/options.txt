@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt-watchdog-next --version
+cmp stdout label
+! stderr .
+
+! afakt-watchdog-next --version extra
+! stdout .
+stderr '^error: usage: .+$'
+
+! afakt-watchdog-next --service=afakt --address=$ADDRESS
+! stdout .
+stderr '^error: usage: it needs --service, --address and --folder$'

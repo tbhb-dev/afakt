@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb9jn28hfvfahcc3k516a79a
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - both session transcript streams have room
+  when: the output of an Agent Client Protocol (ACP) turn or session grows
+  system: server
+  shall: store every byte of the output in the transcript, and not end the turn because of its size
+x-afakt-reason: A limit that cuts or drops output rests on a guess until somebody knows how much agents use.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  large-output:
+    method: test
+    level: part
+    shows: A stand-in adapter writes 100 MiB in one turn, which completes, and two more turns follow. People can then read every envelope of the session.

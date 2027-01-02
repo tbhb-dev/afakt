@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5b38psf8r92axyw73smv1m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a worker sends the ID of another worker's instance
+  system: server
+  shall: answer as if the instance didn't exist
+x-afakt-reason: Somebody who took over a worker's computer shouldn't learn of other workers' instances, or get a token or the credentials of their workloads.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  token-answer:
+    method: test
+    level: part
+    shows: "`TestSQLite` and `TestPostgres` in `internal/modules/workloads/internal/store` ask whether a worker may get a token for another worker's instance: claimed, reserved, or ended. Each answer is the one for an instance that doesn't exist, in the text too."
+  reissue:
+    method: test
+    level: part
+    shows: "`TestWorkloadAPIReissueOnlyOwn` of `cmd/afakt-server-next` asks the route to reissue for another worker's instance and for one that doesn't exist. Apart from the ID of the request, both get the same answer. Neither does a removed worker, an older run or an ended instance get a token."
+  each-route:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPINoWorkerActsForAnother` of `cmd/afakt-server-next` calls each route below `/v1/workload-instances/{id}/` over Transport Layer Security (TLS) with another worker's certificate. It does that for one instance while it's reserved, and again after its claim. Those calls get the 404 of an ID that doesn't exist, and the records of the instances don't change."

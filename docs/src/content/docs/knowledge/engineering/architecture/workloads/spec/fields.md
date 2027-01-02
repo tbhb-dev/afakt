@@ -36,7 +36,7 @@ The first table has the fields of the workload, and the second one those of each
 | `addons` | Names of [add-ons](../add-ons.md), up to 16 | None |
 | `restartPolicy` | `Never`, `OnFailure`, or `Always` | `Never` |
 | `terminationGrace` | Time between `TERM` and `KILL` at a stop, up to 60 seconds (proposed) | `10s` |
-| `activeDeadline` | The longest time that an instance may run, counted from the [worker's claim](../scheduling.md#from-the-reservation-to-the-start), without the time that it's suspended | Only the lease ends it |
+| `activeDeadline` | The longest time that an instance may run, counted from the [worker's claim](../scheduling.md#from-the-reservation-to-the-start). Time spent suspended doesn't count | Only the lease ends it |
 | `retention` | How long afakt [keeps the disks](../storage.md#deletion-by-age), or `forever` | The server's setting |
 | `defaultContainer` | The container that `exec`, `shell`, and `logs` use when nobody names one | The first main container |
 | `volumes` | Named storage, up to 128 entries | None |

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
@@ -33,7 +34,7 @@ func (s Store) WithdrawStale(ctx context.Context, now, watching, answering time.
 	var failed []error
 
 	for _, start := range reserved {
-		failed = append(failed, s.transaction(ctx, func(transaction *sql.Tx) error {
+		failed = append(failed, s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 			return s.judge(ctx, transaction, start, look{now, watching, answering})
 		}))
 	}
@@ -42,8 +43,11 @@ func (s Store) WithdrawStale(ctx context.Context, now, watching, answering time.
 }
 
 func (s Store) reservedStarts(ctx context.Context) ([]reservedStart, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, worker_id, workload_id FROM workload_starts
-		WHERE state='reserved' ORDER BY workload_id`)
+	rows, err := s.database.DB.QueryContext(
+		ctx,
+		`SELECT id, worker_id, workload_id FROM workload_starts
+		WHERE state='reserved' ORDER BY workload_id`,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("list the reservations: %w", err)
 	}
@@ -105,13 +109,13 @@ func (s Store) judge(
 func (s Store) readReservation(
 	ctx context.Context, transaction *sql.Tx, start reservedStart,
 ) (worker.Reservation, error) {
-	var reserved, reported, progressed storedTime
+	var reserved, reported, progressed dialect.Time
 
 	err := transaction.QueryRowContext(ctx, `SELECT s.reserved_at, k.reported_at,
 		CASE WHEN s.listed_no=s.reservation_no THEN s.progressed_at END
 		FROM workload_starts s JOIN workers k ON k.id=s.worker_id
 		WHERE s.id=$1 AND s.worker_id=$2 AND s.state='reserved' AND k.removed_at IS NULL`+
-		s.forUpdate(), start.key, start.holder).Scan(&reserved, &reported, &progressed)
+		s.database.ForUpdate(), start.key, start.holder).Scan(&reserved, &reported, &progressed)
 	if err != nil {
 		return worker.Reservation{}, fmt.Errorf("lock the reservation: %w", err)
 	}
@@ -134,8 +138,12 @@ func (s Store) act(
 		return s.withdrawFailed(ctx, transaction, start.key, start.holder, worker.NoProgress, "")
 	// The start did nothing wrong, so this doesn't delay its next try.
 	case worker.Unlisted:
-		_, err := transaction.ExecContext(ctx,
-			"UPDATE workers SET not_polling_since=$2 WHERE id=$1", start.holder, s.timeValue(now))
+		_, err := transaction.ExecContext(
+			ctx,
+			"UPDATE workers SET not_polling_since=$2 WHERE id=$1",
+			start.holder,
+			s.database.TimeValue(now),
+		)
 		if err != nil {
 			return fmt.Errorf("mark the worker that takes no work: %w", err)
 		}

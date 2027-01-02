@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// The one check of a caller of the af API, and how a refused one is answered.
+
+package af
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
+)
+
+// The rules that refuse a proof, beside those of [spiffe.RefusalError.Rule].
+const (
+	// RuleNotIssued refuses a certificate that the server doesn't list.
+	RuleNotIssued = "certificate-not-issued"
+	// RuleNotSignedIn refuses a certificate without a current sign-in for its key.
+	RuleNotSignedIn = "not-signed-in"
+
+	serialBase = 16
+)
+
+// Refusal is a refused proof, as its audit record has it.
+type Refusal struct {
+	// Route is the pattern of the route, or empty for a path without one.
+	Route, Rule, Address string
+	// A certificate that the server doesn't list also has these, from the
+	// certificate itself.
+	AFID, Serial string
+}
+
+// signedIn is what Caller found out about a certificate's sign-in.
+type signedIn struct {
+	signIn      identity.AFCaller
+	certificate *x509.Certificate
+}
+
+// Caller says who makes a request on a mux with the routes. It's the one check of a
+// caller: the server of the mux has it as its Options.Caller, so it runs at each
+// request, because a certificate and a sign-in can end while a connection stays
+// open. Every route takes a certificate of af, also one that's added later.
+func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
+	var caller httpserver.Caller
+
+	domain, err := h.domain()
+	if err != nil {
+		return caller, err
+	}
+
+	afID, err := spiffe.AFAtRequest(request.TLS, domain, h.deps.Now())
+	if err != nil {
+		return caller, h.refuse(request, notSignedIn(), failedCheck(err))
+	}
+
+	certificate := request.TLS.PeerCertificates[0]
+
+	signIn, err := h.deps.SignIns.CheckRequest(request.Context(), afID.Part(), certificate)
+	if err != nil {
+		return caller, h.unchecked(request, afID.Part(), certificate, err)
+	}
+
+	caller.ID = signIn.ID
+	caller.Detail = signedIn{signIn: signIn, certificate: certificate}
+
+	return caller, nil
+}
+
+// unchecked answers a certificate that didn't pass the check of its sign-in.
+func (h *Handler) unchecked(
+	request *http.Request, afID string, certificate *x509.Certificate, err error,
+) error {
+	// A failure of the database says nothing about the sign-in.
+	if !errors.Is(err, identity.ErrAFNotSignedIn) {
+		return unavailable(err)
+	}
+
+	refusal := Refusal{Route: "", Rule: RuleNotSignedIn, Address: "", AFID: "", Serial: ""}
+	if errors.Is(err, identity.ErrCertificateUnknown) {
+		refusal.Rule, refusal.AFID = RuleNotIssued, afID
+		refusal.Serial = certificate.SerialNumber.Text(serialBase)
+
+		h.deps.Log.WarnContext(request.Context(), "refused a certificate of af that this "+
+			"server doesn't list: its sign-in ended, or somebody else has the authority's key",
+			"af", afID, "serial", refusal.Serial, "address", apiwire.CallerAddress(request))
+	}
+
+	return h.refuse(request, notSignedIn(), refusal)
+}
+
+// refuse records a refused proof on the route of request, and returns its answer. It
+// returns that the server can't write the record, which also refuses the request, in
+// place of the answer.
+func (h *Handler) refuse(request *http.Request, answer error, refusal Refusal) error {
+	refusal.Route, refusal.Address = request.Pattern, apiwire.CallerAddress(request)
+
+	// The record also gets written when the caller has gone.
+	err := h.deps.Audit.Refused(context.WithoutCancel(request.Context()), refusal)
+	if err != nil {
+		return fmt.Errorf("%w: %w", problemdetails.New(http.StatusServiceUnavailable,
+			"AuditUnavailable",
+			"the server can't write its audit record for now: send the same request again"), err)
+	}
+
+	return answer
+}
+
+// domain is the trust domain of the authority.
+func (h *Handler) domain() (spiffe.TrustDomain, error) {
+	var none spiffe.TrustDomain
+
+	bundle, err := h.deps.Authority.Bundle()
+	if err != nil {
+		return none, unavailable(err)
+	}
+
+	domain, err := spiffe.ParseTrustDomain(bundle.TrustDomain)
+	if err != nil {
+		return none, unavailable(err)
+	}
+
+	return domain, nil
+}
+
+// failedCheck is the refusal of a check of spiffe, whose error quotes no proof.
+func failedCheck(err error) Refusal {
+	refusal := Refusal{Route: "", Rule: "proof", Address: "", AFID: "", Serial: ""}
+	if found, ok := errors.AsType[*spiffe.RefusalError](err); ok {
+		refusal.Rule = found.Rule()
+	}
+
+	return refusal
+}
+
+// codeNotSignedIn is not-signed-in of RFC 0027, as the API spells a code.
+const codeNotSignedIn = "NotSignedIn"
+
+func notSignedIn() error {
+	return problemdetails.New(http.StatusUnauthorized, codeNotSignedIn,
+		"the connection needs a certificate of a sign-in of af that works now")
+}
+
+// unavailable answers a request that the server can't check or do for now. cause
+// goes to the log, and has no proof in it.
+func unavailable(cause error) error {
+	answer := problemdetails.New(http.StatusServiceUnavailable, "DatabaseUnavailable",
+		"the server can't answer for now: send the same request again")
+
+	return fmt.Errorf("%w: %w", answer, cause)
+}

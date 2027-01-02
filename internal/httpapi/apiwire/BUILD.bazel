@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "apiwire",
+    srcs = [
+        "apiwire.go",
+        "caller.go",
+        "routes.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/httpapi/apiwire",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/problemdetails",
+        "//vendor/github.com/google/jsonschema-go/jsonschema",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)
+
+go_test(
+    name = "apiwire_test",
+    size = "small",
+    srcs = [
+        "apiwire_test.go",
+        "caller_test.go",
+    ],
+    deps = [
+        ":apiwire",
+        "//internal/platform/problemdetails",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

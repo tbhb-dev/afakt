@@ -15,9 +15,15 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-paths:
+  - internal/adapter/outbound/imagecache/
+  - internal/adapter/outbound/imagedisk/
+  - internal/modules/workloads/internal/adapters/imagecache/
+  - internal/modules/workloads/internal/adapters/imagedisk/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/image-space-limit.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml
@@ -43,7 +49,7 @@ Containers start from the files of an image: a Linux distribution, tools, and of
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
-![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. The operator copies those files to a remote worker's cache. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
+![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. A named worker gets those files from the server over the worker API, at the address from its join and with its certificate, and checks each one against its digest. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
 
 ## Choice of an image
 
@@ -150,7 +156,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
-The server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks this, before any part of the image arrives. With `--local`, `create` and `run` call it for every start from this image.
+On `main`, the server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks the signature before any part of the image arrives. With `--local`, `create` and `run` call it for every start from this image.
 
 1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
 2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
@@ -198,6 +204,35 @@ For the sign-in and the download, these rules hold:
 - **Only the registry itself gets the credentials,** at its own host and port, and over HTTPS. If a response names another address for the sign-in, the fetch fails before it sends them. Storage behind a redirected download gets none.
 - **Downloads use the proxy from the environment,** such as `HTTPS_PROXY`. That proxy passes the encrypted connection on, so it sees the name of the registry and not the credentials.
 
+### A named worker gets the image from its server
+
+`afakt-server-next` and `afakt-worker-next` work this way. The present `afakt worker` still reads the image [from its own cache only](../../faults/worker-image-missing.md).
+
+**`create` checks the image first.** When `workload create` or `workload run` names this image, the server signs in with its token and reads the index, or the manifest and its configuration. It doesn't download a layer or check a signature, because it uses nothing from the image here. It refuses the workload if any of these holds, and the answer has the image's name and what to do:
+
+- It has no usable token, or the registry refuses the token.
+- The registry doesn't have the image.
+- The image has no Linux build for the processor of any registered worker. The answer then lists the processors of the image and of the workers. Without a registered worker, the server takes the workload.
+- The registry doesn't answer within 4 seconds, and the server's cache doesn't have the whole image for a worker's processor.
+
+**The worker needs a certificate and the worker API's address.** The server serves the image's routes only on its worker API, over Transport Layer Security (TLS), and neither of its Unix sockets has them. It has a worker API only with both [`worker_api_origin` and `workload_api_origin`](../../../../manual/reference/commands/afakt/afakt.toml.5.md) set. The worker has to have [joined](identity.md) with a worker token. The pasted string of that token has the address, and the join gets the worker its certificate.
+
+A named worker doesn't get the packages token, the registry's address, or a link to the registry. For its reserved or claimed instance, it asks its server over the [worker API](../../security/boundaries/supervisor-to-server.md), with its certificate:
+
+1. It reads the preparation of its instance, with the image's digest.
+2. It sends its CPU type to `POST /v1/workload-instances/{id}/image`. For that CPU type, the server pulls the image as above, with the signature check. Within seconds, the answer gives the count of bytes so far. The worker then asks again. Workers that want the same image share one pull, which goes on if one of them leaves. Stopping the server ends it.
+3. Once the server has the image, the answer lists its files with their digests and sizes.
+4. From `GET /v1/workload-instances/{id}/image/files/{digest}`, the worker gets each file that its cache lacks. It checks the manifest against the digest of step 1, and then each file against the manifest, whose size is also the limit. The list alone isn't proof. A file gets its name in the cache only when it's whole.
+5. Last, it boots from its cache.
+
+Only the worker with the instance's reservation or claim gets a file. Its image has to name that file, and the server must have pulled and checked the image since it started. Any other request with a good certificate gets the same answer as for a file that doesn't exist.
+
+A transfer doesn't outlast the worker's right to it. The server reads no more of a file once the certificate of the request ends, or about a second after somebody removes the worker. The connection can still deliver bytes that the server had already sent to it, and the answer is then shorter than its declared length.
+
+Both programs keep their cache in `cache/` in their data folder. If a worker shares the server's folder, it doesn't fetch anything.
+
+When the server or the download can't provide the image, the worker refuses the instance with a reason, which `workload run` and `workload view` show. The instance [waits for another try](../../faults/worker-image-download-fails.md), unless the registry doesn't have the image.
+
 ## A project's own image
 
 ```dockerfile
@@ -220,15 +255,13 @@ RUN apt-get update && apt-get install -y postgresql-client
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#needs-of-a-workload), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
+| 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#a-pass-of-the-scheduler), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
-| 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
+| 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. For afakt's private image, the server pulls with its stored token and checks the signature each time. The worker [gets those files from the server](#a-named-worker-gets-the-image-from-its-server). A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
 | 5 | Supervisor | Attaches the file to the virtual machine as a disk, before it boots |
 | 6 | Guest agent | Mounts it. containerd uses it as the lower layer of the container's root |
 
-- **With `--local`,** `afakt` does the steps of the server and the worker. It uses the cache of the user.
-- **With `--local`, the private image is the exception.** The cache only shows that content is whole. The server checks who published it, for each start and also for a cached digest, and downloads what's missing. `afakt` then takes the digest that the server answered with, and no other, from that cache, without a request to the registry. For a tag, that's the digest of the index for all CPU types, and the workload records the digest of the manifest for this Mac instead. Both programs have to use the same cache, and there's no way to start the private image offline yet.
 - **A tag can't change a workload.** The server records the digest in `status.images`, and it [holds until somebody changes `image`](instances.md#spec-and-status). The next instance uses it, even if the tag has moved.
 - **On `main`, one preparation fetches and checks the images** of steps 2 to 4, and the VM image. It runs at each start, after the workload's folder exists and before its supervisor runs, in `internal/adapter/outbound/vmprovider`. It takes the cache's lock, and it doesn't boot a virtual machine. A canceled start ends it. The check of the free disk space comes first.
 - **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Virtual machines on Windows](windows-vmm.md) has the exception.

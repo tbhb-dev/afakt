@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: How the main process of a claimed instance ended, while the virtual machine may still exist.
+type: object
+additionalProperties: false
+required: [run, reservation, result]
+properties:
+  run:
+    description: The current run of the worker's program.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  reservation:
+    description: The number of the reservation.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  result: {$ref: ./InstanceResult.yaml}

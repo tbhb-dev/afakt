@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
@@ -25,7 +26,7 @@ const (
 
 // ListWorkers returns the workers that nobody has removed, in no particular order.
 func (s Store) ListWorkers(ctx context.Context) ([]worker.Record, error) {
-	rows, err := s.db.QueryContext(ctx, workerQuery)
+	rows, err := s.database.DB.QueryContext(ctx, workerQuery)
 	if err != nil {
 		return nil, fmt.Errorf("list workers: %w", err)
 	}
@@ -51,12 +52,12 @@ func (s Store) ReadWorker(ctx context.Context, ref string) (worker.Record, error
 	// A name has no underscore and starts with a letter, so it's never an ID.
 	query, value := workerQuery+" AND name=$1", ref
 
-	key, err := s.databaseID("worker", ref)
+	key, err := s.database.ID("worker", ref)
 	if err == nil {
 		query, value = workerQuery+" AND id=$1", key
 	}
 
-	record, err := s.scanWorker(s.db.QueryRowContext(ctx, query, value))
+	record, err := s.scanWorker(s.database.DB.QueryRowContext(ctx, query, value))
 	if errors.Is(err, sql.ErrNoRows) {
 		return worker.Record{}, worker.ErrNotFound
 	}
@@ -69,8 +70,8 @@ func (s Store) scanWorker(row interface{ Scan(dest ...any) error }) (worker.Reco
 		record   worker.Record
 		key      string
 		labels   []byte
-		reported storedTime
-		silent   storedTime
+		reported dialect.Time
+		silent   dialect.Time
 	)
 
 	all, free := &record.Capacity, &record.Allocatable
@@ -84,7 +85,7 @@ func (s Store) scanWorker(row interface{ Scan(dest ...any) error }) (worker.Reco
 	}
 
 	record.ReportedAt, record.NotPollingSince = reported.Time, silent.Time
-	record.ID, err = s.publicID("worker", key)
+	record.ID, err = s.database.PublicID("worker", key)
 
 	return record, errors.Join(err, json.Unmarshal(labels, &record.UserLabels))
 }

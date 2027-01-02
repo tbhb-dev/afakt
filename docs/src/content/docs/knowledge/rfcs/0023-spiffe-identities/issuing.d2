@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+server: "afakt-server"
+worker: "afakt-worker"
+supervisor: "afakt-workload"
+proxy: "afakt-workload-proxy"
+guest: "afakt-guest-agent"
+
+worker -> server: "POST /v1/workload-instances/{id}/claim\n(worker's certificate)"
+server -> worker: "receipt, token for\nworkload-api, trust bundle,\none address"
+worker -> supervisor: "control key, token, trust\nbundle, address (pipe)"
+supervisor -> supervisor: "make a key"
+supervisor -> server: "POST /v1/token\n(token, certificate request)"
+server -> supervisor: "workload's X.509-SVID,\ntokens for the proxy"
+supervisor -> proxy: "X.509-SVID with key, trust\nbundle, address, the\nproxy's tokens (pipe)"
+supervisor -> guest: "boot files: authorities,\nworkload's ID"
+guest -> proxy: "connect, TLS 1.3"
+proxy -> guest: "workload's X.509-SVID"
+guest -> guest: "check the authority\nand the exact ID"
+guest -> guest: "serve HTTP"
+proxy -> guest: "hello"
+proxy -> guest: "syncClock,\nthen all other calls"

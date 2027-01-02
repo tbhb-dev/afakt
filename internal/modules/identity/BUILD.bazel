@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "identity",
+    srcs = [
+        "af.go",
+        "af_requests.go",
+        "authority.go",
+        "certificate.go",
+        "config.go",
+        "doc.go",
+        "errors.go",
+        "lifetimes.go",
+        "local_signin.go",
+        "remote_errors.go",
+        "token.go",
+        "token_use.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/modules/secrets"],
+)
+
+go_test(
+    name = "identity_test",
+    srcs = [
+        "af_requests_test.go",
+        "config_test.go",
+        "token_use_test.go",
+    ],
+    deps = [":identity"],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":identity_test"],
+)

@@ -75,9 +75,9 @@ Its changes then need a review again. That ends when a pull has corrected the pr
 
 ## Access for one attempt
 
-**An agent never gets a secret,** as everywhere [in afakt](../secrets/access.md#who-can-do-what). Without an attempt, it can only take the actions that an alarm allows, and [contain damage](#containment).
+**An agent never gets a secret,** as everywhere [in afakt](../secrets/access.md#who-can-do-what). Without an attempt, the server does for it only the actions that an alarm allows, and [contains damage](#containment).
 
-When an attempt starts, the part of the server that adds the credentials gets a [grant](../secrets/access.md#grants) for it:
+When an attempt starts, the part of the server that makes the attempt's own requests gets a [grant](../secrets/access.md#grants) for it:
 
 | Part | Meaning |
 | --- | --- |
@@ -86,9 +86,10 @@ When an attempt starts, the part of the server that adds the credentials gets a 
 | Operations | Which requests it allows, from the steps |
 | End | With the attempt, or at a time limit. The way back is a part of the attempt |
 
-**`operate` always gets a new agent,** which afakt creates once the change may start. The rights of an agent never grow, so the one that wrote the steps can't get this attempt. To try a step again, the same agent gets another launch.
+**`operate` always gets a new agent,** which afakt creates once the change may start. The agent that wrote the steps can't execute them. The grant authorizes the separate `operate` agent for this attempt only. To try a step again, the same agent gets another launch.
 
-- **Requests leave the workload without a credential.** The server compares each one with the grant. If it fits, the server records it and adds the credential. The record shows what the agent did.
+- **A grant adds nothing to the workload's own traffic.** There, a request gets a credential only from the workload's approved [entries of `credentials`](../../../rfcs/0009-credential-brokering/index.md), which its proxy matches. What the agent can do that way depends on the entries and their tokens, and not on the attempt's steps.
+- **The server's own operations are apart.** The server compares each request that it makes for the attempt with the grant. If it fits, the server records it and adds the credential.
 - **A new secret never passes through an agent.** If the answer to a request contains a key, a program in the server makes that request. It stores the value, and the agent gets only the name.
 - **For `prepare`, the grant covers only reading.**
 - **A refusal is final.** The agent doesn't look for another way. The attempt goes back, and the steps get a new version that includes the access.
@@ -99,8 +100,8 @@ To stop damage, the server has a fixed list of operations (proposed). At the req
 
 | Operation | Who undoes it |
 | --- | --- |
-| Stop an agent, a workload, or an attempt | Nobody. The work starts again after the [pause](../work-management/waiting.md#pauses) |
-| End the grants of a launch, so that its requests don't get a credential any more | Nobody. A new launch gets its own |
+| Cancel a task, interrupt a conversation, stop a one-off workload, or end an attempt | Nobody. The work starts again after the [pause](../work-management/waiting.md#pauses) |
+| End the grants of a launch, and take the values of its workload's entries back, so that its requests don't get a credential any more. Until [renewal and withdrawal](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) exist, only the end of the workload takes an entry's value back | Nobody. A new launch gets its own |
 | [Block the network](../workloads/containment.md#steps) of a workload, or put it in quarantine | The operator |
 | Put a [hold](environments.md#holds) on a target | Whoever ends the incident |
 | [Withdraw a release](../release-management/publishing.md#withdrawals) | The operator, or a change with its review |
@@ -115,12 +116,12 @@ For models, afakt has this pattern already. For everything else that a change ca
 
 | Part | Today |
 | --- | --- |
-| Secrets for other services, such as a DNS provider or a cluster | The [types](../secrets/types.md) cover models and GitHub packages |
-| A gateway that adds them to requests | [Planned for later](../workloads/network-credentials.md#other-services) |
+| Secrets for other services, such as a DNS provider or a cluster | The types that work today cover models and GitHub. afakt plans [types for other sites](../secrets/types.md#types) |
+| A way to add them to requests | For a workload, its proxy with an [`http` entry](../../../rfcs/0009-credential-brokering/rules.md#http) (planned). For the server's operations, nothing |
 | Limits for single requests | A [network policy](../workloads/network-policies.md) allows or refuses a connection. It has no rules for what a request does there |
 | Grants for an attempt | They're for model requests and image pulls |
 | Programs that make and delete a credential at a service | A person brings each value |
-| Credentials that a product uses, and a way to bring them into its environment | A secret is only for afakt's own calls |
+| Credentials that a product uses, and a way to bring them into its environment | A secret is only for afakt's own calls and for entries of workloads |
 | Access that isn't HTTPS, such as SSH to a computer | None |
 
 Until they exist, agents write and review the steps. Outside systems such as Argo CD carry them out with access of their own, and a person does the rest.

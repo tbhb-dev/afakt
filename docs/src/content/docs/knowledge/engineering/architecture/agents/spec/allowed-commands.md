@@ -9,6 +9,18 @@ generated:
   at: "2026-12-29T05:52:00Z"
 tags: [afakt, architecture, agents, sessions]
 sidebar: {label: Allowed commands, order: 3}
+x-afakt-paths:
+  - internal/adapter/outbound/shellguard/
+  - internal/cmd/af/agent/check-command/
+  - internal/domain/agent/commands.go
+  - internal/modules/agents/command.go
+  - internal/modules/agents/internal/domain/command.go
+x-afakt-relations:
+  derived-from:
+    - ../../../../rfcs/archived/0006-agent-spec/index.md
+  describes:
+    - ../../../../../../../systems/server.yaml
+    - ../../../../../../../systems/workload.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -16,9 +28,9 @@ sidebar: {label: Allowed commands, order: 3}
 
 # Allowed commands
 
-`harnessSettings.allowedCommands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. The server [refuses a list](fields.md#restrictions-and-the-image) for an image that didn't pass the tests in a workload. Apart from the image, `ValidateExecutionSettings` checks the list itself, and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
+`harnessSettings.allowedCommands` gives the harness a list to check before it starts a shell command, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. `ValidateExecutionSettings` checks the list and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
 
-The list prevents mistakes and isn't a security boundary: the workload is that.
+A cooperating agent can use the list as a suggestion to avoid mistakes. afakt treats the entire VM as hostile. An agent can do only what the credentials allow that afakt uses for it outside the VM. Gateways, the supervisor, and the server enforce access from outside the VM.
 
 ## The list
 

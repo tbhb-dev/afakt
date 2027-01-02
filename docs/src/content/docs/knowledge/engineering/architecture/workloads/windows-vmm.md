@@ -17,11 +17,12 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 x-afakt-paths:
   - internal/driver/windows/hcs/
+  - internal/modules/workloads/internal/osdrivers/windows/hcs/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/weaker-isolation-stated.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/windows-vm-group.yaml
+    - ../../../../../../requirements/worker/windows-vm-group.yaml
     - ../../../../../../requirements/private-files.yaml
     - ../../../../../../requirements/standard-folders.yaml
     - ../../../../../../requirements/supervisor/confined-reader.yaml
@@ -50,7 +51,7 @@ Windows runs each virtual machine in a process with an account of its own, so on
 
 This page covers what's special about Windows. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Linux](linux-vmm.md) have the same sections.
 
-![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload exchanges bytes through pipes with afakt-workload-proxy, which runs in a sandbox and a job object. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects to afakt-workload over a Hyper-V socket.](./windows-vmm.d2)
+![The worker talks to afakt-workload through the control socket. In the planned design, afakt-workload passes sockets and messages through a pipe to afakt-workload-proxy. The proxy runs in a sandbox and a job object, and connects to the Internet and to the server. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects over a Hyper-V socket to afakt-workload, which is to pass the connection on to the proxy.](./windows-vmm.d2)
 
 ## Comparison
 
@@ -60,7 +61,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 
 | Process | Program | Started by |
 | --- | --- | --- |
-| Supervisor | `afakt-workload` | A short-lived program that the worker or `afakt` starts, and that exits at once |
+| Supervisor | `afakt-workload` | A short-lived program that the worker starts, and that exits at once |
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `vmwp.exe`, part of Windows | HCS |
 | afakt's service, later | No name yet | Windows, at boot |
@@ -68,6 +69,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 Its driver, `hcs`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the instance's status has the build of Windows.
 
 - **The short-lived program is necessary** because a service manager can end all children of a service when it stops. A supervisor whose parent has already exited isn't one of them.
+- **The supervisor also has to be outside the worker's job object.** The worker starts it with `CREATE_BREAKAWAY_FROM_JOB`. Otherwise, it ends with the worker, as a trial on Windows showed. A real service wasn't tried.
 - **The driver calls `computecore.dll` directly.** Microsoft's Go library [`hcsshim`](https://github.com/microsoft/hcsshim) has the same calls in a package that other modules can't import. [`go-winio`](https://github.com/microsoft/go-winio) provides the Hyper-V socket and the named pipe.
 - **Windows has no gentle signal** for a process. A stop always goes through the control socket.
 
@@ -86,26 +88,34 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-The proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs. An ordinary AppContainer isn't enough. In a test, a program in one could still open sockets with direct calls to the network driver, although no data got through. The supervisor sets the sandbox up when it starts the proxy:
+The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open.
+
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets three pipes without a name from the supervisor, so it inherits none of them. With `WSADuplicateSocket`, each connection of the guest goes over one pipe, and each socket that's connected to the server over another. The supervisor's orders go over the third. No workload starts there yet, as [In the first iteration](#in-the-first-iteration) says.
+
+With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
 | Part | Setting |
 | --- | --- |
-| AppContainer | A profile for this workload alone, without capabilities, and with [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) set to opt out. That makes it a less privileged one |
+| AppContainer | A profile for each instance, which the supervisor deletes with it. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead`. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
 | Child processes | Not allowed |
 | `win32k` system calls | Off. The graphics part of the kernel is a common target of attacks |
-| Handles | An explicit list with the pipes |
-| [Job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) | One process, 256 MiB of memory, and the end of the process when the job's handle closes |
+| Handles | An explicit list with the pipe to the supervisor |
+| [Job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) | One process, 256 MiB of memory, and the end of the process when the job's handle closes. At the memory limit, the job only refuses more |
 
 This has consequences for the proxy's code:
 
-- **Windows sockets don't work,** because `WSAStartup` fails in there. The proxy needs its own `net.Conn` over `ReadFile` and `WriteFile`.
+- **Each instance has a profile of its own.** With a shared one, a proxy in a [trial on Windows](../../../rfcs/0019-workload-trust-boundary/processes.md#trials-of-this-design) got full access to the other workload's proxy.
+- **Ordinary sockets have to work.** Without any capability, `WSAStartup` failed in a test. With `internetClient` and `privateNetworkClientServer`, Windows sockets still didn't start in the trial. They did with `registryRead` added.
+- **With `registryRead`, a compromised proxy could read the person's part of the registry,** with their environment variables. Nobody found a narrower capability.
+- **The person's files and programs stay refused.** Windows also [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for the proxy's own sockets.
 - **Functions that load `ole32.dll` crash.** In Go, `windows.GUIDFromString` is one.
-- **The supervisor copies bytes, and never passes a socket.** From inside the sandbox, a test program disconnected such a socket and connected it to another address.
+- **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). A trial handed a Hyper-V socket to this sandbox, and that works. In the trial, a hostile proxy also pointed the socket that the supervisor had passed on at a service on the host's loopback, and got through. The design accepts that, because the proxy may connect anyway.
+- **The supervisor ends the proxy at its memory limit.** In a trial, a proxy whose memory the job refused hung. The supervisor listens for the job's message on the limit, and ends the proxy. That worked in the trial.
 - **Threads have no limit,** because a job object doesn't offer one. A program with 1,000 threads didn't slow others down.
 
 **The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a compromised proxy from every other virtual machine. CI repeats the test with the real proxy.
 
-**The proxy tests its sandbox** (proposed), as on macOS. Before it reports that it's ready, it tries to open a file and to start a program. Then it tries to connect to the loopback address. If any of that works, it exits, and no virtual machine starts.
+**The proxy tests its sandbox,** as on macOS. Before it reports that it's ready, it tries to open a file and to start a program. If any of that works, it exits, and no virtual machine starts.
 
 ### Supervisor
 
@@ -128,9 +138,15 @@ Microsoft describes the members as having [complete and unrestricted access to a
 
 Windows refused to attach a file as a disk that the account can't open.
 
-**This applies to every program of that person,** and not to afakt alone. For that reason, only `--local` may use the group. A worker waits for the service.
+**This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-At the first start, `afakt` warns that the account controls every virtual machine, and in effect any file on the computer. It prints the isolation level `Hyper-V group` at each start.
+The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `af-next` then warn on standard error:
+
+```text
+warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
+```
+
+Workers on Linux or macOS don't report a level, and the commands print nothing for them. Each workload instance keeps the level that its worker had reported when it claimed the instance. No command or route shows that record yet. Because a warning comes before any claim, it reads the levels of all workers. With more than one worker, it appears as soon as any of them reports the level, even for a workload that another one takes. Until such a worker sends its first report, the server can't warn.
 
 ### The service
 
@@ -152,7 +168,13 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` reads it, because it can boot a virtual machine (proposed). `run`, `exec`, `shell`, and `logs` show text from the guest, so they always refuse. There's no flag for it. A worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
+A worker refuses to run with an administrator's rights, because its supervisors would inherit them. It ignores `AFAKT_ALLOW_ELEVATED`. `afakt-worker-next` checks its own access token before it makes its data folder, and fails:
+
+```text
+error: afakt-worker doesn't run as an administrator, because the processes that it starts for workloads would inherit the rights. Start it from a shell that isn't elevated: this process has an administrator's rights
+```
+
+`afakt-next` doesn't start a worker of its own, and none of the new programs reads the variable.
 
 ## Boot
 
@@ -204,9 +226,13 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 [VM disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Windows:
 
-- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a disk moves to another system, the worker cuts the footer off. In the other direction, it adds one.
+- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. The supervisor adds the footer before each boot and removes it when the virtual machine ends, so between instances the workspace disk is raw.
+- **Only the size of a file says whether it has a footer.** A raw disk's size divides by 4 KiB. Because a guest writes the last sector of its disk, it could put a footer there that Windows would read, but it can't change the size.
+- **Each virtual machine gets files that no other one gets.** Copies of the kernel, the base disk, and the image disk go into the workload's `boot` folder. The supervisor writes an `initrd` for this boot and makes a new scratch disk. When the virtual machine ends, the supervisor deletes these files. The workspace disk belongs to the workload and stays for its next instance.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
-- **A copy shares its blocks** with the original on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning). On other file systems, afakt copies only the parts with data.
+- **No file is sparse, compressed, or encrypted while a virtual machine runs,** because Windows attaches no such virtual disk. Every copy and every writable disk takes its full size while attached, which is 96 GiB for the workspace and scratch disks in their default sizes. Once the virtual machine ends, afakt deletes the scratch disk and removes the footer from the workspace disk. The worker then marks the workspace disk sparse and releases its zero ranges (`FSCTL_SET_SPARSE`, `FSCTL_SET_ZERO_DATA`), and an ended workload then keeps only about what the guest wrote. It does that only after the supervisor's process has ended, and Windows refuses it while anything else has the disk open for writing. A stop doesn't wait for it. Before a later boot attaches that disk again, afakt replaces it with an ordinary copy. The supervisor still refuses to boot from a folder that Windows compresses or encrypts.
+- **Block clones on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning)** (proposed) would give a copy that shares its blocks with the original. A scratch disk that grows as the guest writes to it (proposed) would save room too. Nobody has tried either with HCS.
+- **The virtual machine's account can open its files** only while the machine runs. The driver grants each file at the start and removes each grant when the machine ends or the start fails. A supervisor that something kills leaves its grant on the workspace disk, for an account that no later machine has.
 - **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each of the disks that come later. These are the workspace, home, input, and output disks. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
 
 ## Connection to the guest
@@ -219,6 +245,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | Service | The port in a fixed pattern. Port 29173 is `000071f5-facb-11e6-bd58-64006a7986d3` |
 
 - **The supervisor listens between creating the machine and starting it.** Before, there's no address, and later, the guest could already be there.
+- **It's to pass each connection that it accepts on to the proxy,** which worked in a trial.
 - **A pause cuts the connection.** The supervisor remembers that it paused, and doesn't take this for a dead guest. Once the machine ran again, the guest connected within 101 ms, in 5 of 5 tries. HCS has an option to keep the connection, but it didn't work.
 
 ## Folders
@@ -271,7 +298,7 @@ Add-LocalGroupMember -SID S-1-5-32-578 -Member "DOMAIN\name"
 | --- | --- | --- |
 | 1 | Hyper-V is on | The first command |
 | 2 | The account is in the group, or later, the service has the same build as `afakt-workload` | The second command, with the name of the account |
-| 3 | The shell isn't elevated | `don't run afakt as an administrator` |
+| 3 | The worker isn't elevated | `don't run afakt as an administrator` |
 | 4 | The folder's access list is right | The entry that's wrong |
 
 The list is a proposal. If one check fails, this computer can't run virtual machines. `afakt doctor` prints the result. Without the group, Windows itself answers with the error `0x8037011b` and a link that doesn't help, so `afakt` prints its own text.
@@ -283,7 +310,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | Failure | Result |
 | --- | --- |
 | The proxy's sandbox doesn't start | No virtual machine starts. There's no weaker mode |
-| The proxy goes over its memory limit | Its allocations fail, so it crashes. The supervisor destroys the virtual machine |
+| The proxy goes over its memory limit | The job object refuses more memory, and the proxy may hang. On the job's message, the supervisor ends the proxy and destroys the virtual machine |
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
@@ -292,8 +319,9 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
+- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can read some registry keys of the system too. With `registryRead`, a compromised one could also read [the person's part of the registry](#proxy). It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
+- **A compromised proxy's connections.** It has a network and the workload's credentials.
 
 With the service, the isolation level is `full`, because the system confines each virtual machine by itself and no program of the user controls them.
 
@@ -303,25 +331,30 @@ With the service, the isolation level is `full`, because the system confines eac
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH
-- whether a program could send the guest's own connection to another address. The supervisor keeps that socket, so it doesn't matter today
+- the handover of the guest's connection to the proxy in a sandbox, and ordinary sockets and name lookups there
+- a supervisor that a real service of Windows started
 - any edition other than Windows 11 Pro
-- the proxy's own test, and the end of the proxy after a crash of the supervisor
+- the proxy's own test of its sandbox
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver. A worker uses it at its start to check whether the computer can run virtual machines, and a supervisor uses it to start them. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
+
+Nobody has started a whole workload on Windows. In the new programs, the supervisor gives each virtual machine files of its own, with their footer, which the package `vmfiles` makes. Nobody has booted a virtual machine from those files.
+
+The driver has a boot test that a person runs by hand, in `osdrivers/windows/hcs/boottest`. It makes the files of each virtual machine with `vmfiles`, and signs the guest in with the certificates from its `initrd`, as on macOS. An earlier form of this test ran on Windows 11 with the present driver, as an account in the group. Nobody has run this one on Windows yet.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
-- **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
+- **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
-- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
+- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end.
 
 ## Open questions
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
 - **What happens to the virtual machines when the service crashes?** A machine keeps running after the crash only if somebody else has a handle or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
-- **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
-- **Can two accounts use one service?** A worker and a person with `--local` could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
-- **When does the service have to be there?** Recommendation: before the first worker on Windows. Until then, `--local` uses the group.
+- **What may run on Windows before the proxy has its sandbox?** Recommendation: only code that the person trusts. A guest that takes over the proxy controls the whole computer until then.
+- **Can two accounts use one service?** For example, two workers or an account for administration could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
+- **When does the service have to be there?** Recommendation: after the first iteration. By the operator's decision, the worker uses the group in the first iteration, and the service replaces it later.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.

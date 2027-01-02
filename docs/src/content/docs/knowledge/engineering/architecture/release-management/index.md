@@ -30,7 +30,7 @@ Other pages describe the dashed boxes. For deployments and environments, that's 
 - **A [channel](publishing.md#channels) says who gets which releases,** such as `beta` or `stable`. Moving on to the next channel is a step of the same release.
 - **A [line](releases.md#lines) is a series of versions with fixes of its own.** Most products have only one.
 - **A release isn't a deployment.** It only makes a version available. What puts it into an environment is a deployment, and [not every product has those](#the-end-of-a-release).
-- **A work item can be `done` before its result is out.** If users have to have it, [a criterion says so](releases.md#work-items-and-releases).
+- **A work item can be `Done` before its result is out.** If users have to have it, [a criterion says so](releases.md#work-items-and-releases).
 
 ## Settings of a product
 
@@ -78,13 +78,13 @@ No product has a type such as “library”, because its settings already say ev
 
 An app and the library that it uses are two products in one repository. Other people get the library from a package registry. Its newest version is 5.2.0, and version 4 still gets fixes. Then a user reports that the library crashes on an empty file.
 
-1. The report becomes a [work item](../work-management/work-items.md) of the type `defect`, about both products. Its first two criteria say that the newest version 5 and the newest version 4 don't crash. The third one says the same about the app in its `stable` channel.
+1. The report becomes a [work item](../work-management/work-items.md) of the type `Defect`, about both products. Its first two criteria say that the newest version 5 and the newest version 4 don't crash. The third one says the same about the app in its `stable` channel.
 2. An agent opens a [pull](../work-management/pulls.md) to the main branch. Its merge changes both products, because the app contains the library.
 3. The app releases after each merge. Its new release is in the `dev` channel within minutes.
 4. The library releases on request, and the agent requests one. The only news since 5.2.0 is a fix, which makes it 5.2.1.
 5. A second pull brings the fix to the branch of line 4. Somebody reviews that one as well. The release is 4.9.3, and 5.2.1 stays the newest version of the library.
 6. The app's release has now been in `dev` for a day, which is the condition of `stable`. It goes there without another build, and the app updates itself on the computers of its users.
-7. For each criterion, a [verification](../work-management/requirements.md#verifications) looks at the release. All three pass, and the item is `done`.
+7. For each criterion, a [verification](../work-management/requirements.md#verifications) looks at the release. All three pass, and the item is `Done`.
 
 That took one work item, two pulls, and three releases. Nobody deployed anything.
 

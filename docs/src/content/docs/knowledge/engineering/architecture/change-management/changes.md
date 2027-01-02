@@ -133,5 +133,5 @@ Some work items have only changes and no pull. Suppose that a database needs a b
 ## Open questions
 
 1. **How long can an attempt run?** Some wait for days until nothing uses the old part any more. The proposal is any time, as long as the check has an end.
-2. **Which type does a work item have if it only needs changes?** The proposal is `chore`. Its meaning then also covers what runs, and not only code and tools.
+2. **Which type does a work item have if it only needs changes?** The proposal is `Chore`. Its meaning then also covers what runs, and not only code and tools.
 3. **Is the third failed attempt the right limit?** That's a guess. It's the same number as for launches.

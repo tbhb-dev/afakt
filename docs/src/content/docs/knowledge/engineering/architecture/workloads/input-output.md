@@ -6,6 +6,8 @@ x-afakt-id: 01mb1q9xgbfzbbj3wzx115qbzc
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/server/launch-without-result.yaml
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T20:19:00Z"
@@ -134,7 +136,7 @@ An entry in `workloads` has the ID of the `workload`, and can have a `name` for 
 - **Nobody can change `input` later.** A conversation gets new material with its next message.
 - **Never put a secret into `parameters`.** They're in the spec, which everybody with read access sees, and in the history of the workflow. [`credentials`](../../../rfcs/0009-credential-brokering/index.md) are for secrets.
 
-**The new workload's own guest unpacks the archives.** Before the first container starts, the guest agent writes the files to the empty input disk. It accepts only regular files and folders below the target. With a link or a device in the archive, the start fails with `InputInvalid`, because afakt's own guest leaves those out. This way, the host never unpacks an archive or mounts a disk that a guest wrote. It also saves the boot of a second machine.
+**The new workload's own guest unpacks the archives.** Before the first container starts, the guest agent writes the files to the empty input disk. It accepts only regular files and folders below the target. With a link or a device in the archive, the instance fails with `InputInvalid`, because afakt's own guest leaves those out. This way, the host never unpacks an archive or mounts a disk that a guest wrote. It also saves the boot of a second machine.
 
 **Each instance gets its input anew.** The guest uses the spec and the same digests again. The disk never moves to another worker, and no stored copy has it.
 

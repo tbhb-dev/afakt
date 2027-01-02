@@ -52,6 +52,12 @@ go_library(
         "migrations/0035_add_workload_start_refusal.up.sql",
         "migrations/0036_add_workload_start_progress.up.sql",
         "migrations/0037_add_worker_not_polling.up.sql",
+        "migrations/0038_add_key_secret_types.up.sql",
+        "migrations/0039_validate_key_secret_types.up.sql",
+        "migrations/0040_create_forge_connections.up.sql",
+        "migrations/0041_create_forge_installations.up.sql",
+        "migrations/0042_create_integrations.up.sql",
+        "migrations/0043_create_secret_values.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],
@@ -69,6 +75,9 @@ go_library(
 
 go_test(
     name = "sqlite_test",
+    # Under --config=race, the contract tests of pure-Go SQLite take up to 140 s
+    # locally, and more than 180 s in CI.
+    timeout = "eternal",
     srcs = [
         "export_test.go",
         "migration_test.go",

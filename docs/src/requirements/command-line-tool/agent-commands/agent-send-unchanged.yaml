@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - agents
+  - sessions
+x-afakt-id: 01mb82fgree2et4a7aadhwj3vm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a caller gives `af agent send` text with `-p`, `-f`, or standard input
+  system: agent commands
+  shall: send that text unchanged and refuse calls that supply both or neither
+x-afakt-reason: A follow-up instruction that changes on the way misleads the running agent without warning.
+x-afakt-relations:
+  derived-from:
+    - "../../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  three-ways:
+    method: test
+    level: part
+    shows: Text with quotes, line breaks, and a leading hyphen arrives unchanged from `-p`, `-f`, and `-f -`. Calls with both flags or neither fail before contacting the server.

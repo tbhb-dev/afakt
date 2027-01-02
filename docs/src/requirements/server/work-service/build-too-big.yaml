@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: "the change is still over the limit for its size after the maker's one further try"
   system: work service
-  shall: "end the build as `too-big`, push nothing, and keep the patch"
+  shall: "end the build as `TooBig`, push nothing, and keep the patch"
 x-afakt-reason: "Somebody has to decide about a change that's larger than planned, without losing the work."
 x-afakt-relations:
   derived-from:

@@ -37,11 +37,11 @@ The order of steps 2 and 3 matters. If the server ends between them, NATS sends 
 | The database doesn't answer | Doesn't confirm. It asks NATS to send the event again later, and takes no new ones meanwhile |
 | The stream dropped the event before intake read it | Nothing. The comparison finds the change |
 
-The receiver [doesn't publish events about installations](../../github-webhooks/translation.md), so the port learns of a suspended or removed one at its next call. An event from an organization's webhook doesn't include an installation. Calls use the installation of the integration that has the repository. Intake drops the events of a repository that no integration has.
+The receiver [doesn't publish events about installations](../../github-webhooks/translation.md), so the port learns of a suspended or removed one at its next call. An event from an organization's webhook doesn't include an installation. Calls use the connection of the integration that has the repository. Intake drops the events of a repository that no integration has.
 
 ## The service's own tables
 
-The records of projects, connections, installations, integrations, repositories, and pulls belong to the model. The integration service adds these (proposed):
+The records of projects, providers, connections, integrations, repositories, and pulls belong to the model. The integration service adds these (proposed):
 
 | Table | One row for | Unique by |
 | --- | --- | --- |
@@ -71,6 +71,6 @@ An entry to send has a generation too, and a mark that afakt refused an edit fro
 | --- | --- |
 | Lists, comparisons, links, and marks of refused credentials | The integration service |
 | Pulls, checks, reviews, work items, and questions | The work service alone. Read calls it, and the call and the removal of the entry are one transaction |
-| Projects, connections, installations, integrations, and repositories | The request of whoever adds or changes them |
+| Projects, providers, connections, integrations, and repositories | The request of whoever adds or changes them |
 
 This way, the rules of a record have one place, whether the change comes from the forge or from a person in afakt. The [change event](../../events/delivery.md#from-a-change-to-the-stream) commits in the same transaction.

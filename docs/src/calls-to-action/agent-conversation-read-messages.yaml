@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Read the messages
+x-afakt-id: 01mb2j8sjrfgtr4kbpc1wpqfyf
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Lists the messages, each with its state. Planned, and `main` doesn't have it yet.

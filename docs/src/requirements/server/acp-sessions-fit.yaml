@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb8h1nehf6xvf3sk16jm7zsm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - both transcript streams are at most 90% full
+    - the disk has at least 10 GiB free
+  when: a caller starts an Agent Client Protocol (ACP) task or conversation
+  system: server
+  shall: start it without setting more room aside in NATS
+x-afakt-reason: NATS sets the size of each stream aside. A stream for each session needs a size cap for each transcript.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  many-sessions:
+    method: test
+    level: part
+    shows: With the built-in NATS, 20 tasks and conversations start one after another, people can read each earlier transcript, and the room set aside is the same after the last one.

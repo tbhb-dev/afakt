@@ -1,0 +1,2 @@
+go test fuzz v1
+string("h\xc3\xa9")

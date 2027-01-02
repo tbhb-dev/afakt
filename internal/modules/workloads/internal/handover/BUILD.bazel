@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "handover",
+    srcs = [
+        "access.go",
+        "doc.go",
+        "handover.go",
+        "secret.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+)
+
+go_test(
+    name = "handover_test",
+    srcs = [
+        "access_test.go",
+        "handover_test.go",
+    ],
+    deps = [":handover"],
+)

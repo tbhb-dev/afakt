@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "controlwire",
+    srcs = [
+        "doc.go",
+        "message.go",
+        "rules.go",
+        "schema.go",
+        "tunnel.go",
+        "wire.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//vendor/github.com/google/jsonschema-go/jsonschema",
+    ],
+)
+
+go_test(
+    name = "controlwire_test",
+    srcs = [
+        "framing_fuzz_test.go",
+        "message_test.go",
+        "rules_internal_test.go",
+        "schema_test.go",
+        "tunnel_test.go",
+        "wire_internal_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":controlwire"],
+    visibility = ["//:__pkg__"],
+    deps = ["//api/guest/v1"],
+)

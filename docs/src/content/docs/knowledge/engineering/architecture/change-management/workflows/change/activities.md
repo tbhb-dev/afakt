@@ -40,7 +40,7 @@ This page lists what the [change workflow](index.md) calls, what it waits for, a
 While a `halfway` attempt still has targets, `DropChange` accepts the change only under these conditions, and checks them in its transaction:
 
 1. The newest version says `stay`, and covers each target that the change has altered.
-2. That version has the verdict `approved`.
+2. That version has the verdict `Approved`.
 3. Each of its checks has passed, after the end of the last attempt at these targets. That can also be one for an incident.
 4. No attempt is `running` there.
 

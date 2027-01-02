@@ -9,7 +9,7 @@ import { runnerImport } from "vite"
 import { readSchemas } from "./src/records/schemas.ts"
 
 // The real files. Every one gets a page, and every `$ref` is a link to a definition on a page.
-const files = Object.fromEntries(globSync("api/*/v*/*.json").map(file => [file.replaceAll("\\", "/").slice("api/".length), readFileSync(file, "utf8")]))
+const files = Object.fromEntries(globSync(["api/*/v*/*.json", "api/*/*/v*/*.json"]).filter(file => !file.endsWith(".pkg.json")).map(file => [file.replaceAll("\\", "/").slice("api/".length), readFileSync(file, "utf8")]))
 
 // The pages come from the build's own choice of files: Vite runs it over a copy of them. An output
 // tree can also hold a Go package file beside the schemas.
@@ -21,6 +21,7 @@ const write = (path: string, text: string) => {
 for (const path of ["docs/src/records/once.ts", "docs/src/records/schemas.ts"]) write(path, readFileSync(path, "utf8"))
 for (const [path, source] of Object.entries(files)) write(`api/${path}`, source)
 write("api/guest/v1/v1.pkg.json", `{"ID": "@@//api/guest/v1:v1"}`)
+write("api/server/secrets/v1/v1.pkg.json", `{"ID": "@@//api/server/secrets/v1:v1"}`)
 const build = await runnerImport<typeof import("./src/records/schemas.ts")>(join(root, "docs/src/records/schemas.ts"), {
   configFile: false, logLevel: "silent", root: join(root, "docs"),
 })

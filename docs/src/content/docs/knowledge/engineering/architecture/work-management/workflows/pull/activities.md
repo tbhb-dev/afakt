@@ -33,7 +33,7 @@ This page lists what the [pull workflow](index.md) calls, what it waits for, and
 | `FreeTargets` | Frees the targets of a pull that hasn't merged, after afakt's check is back | They're free already, or belong to somebody else |
 | `ReturnFailure` | Stores the failure of a [pull of an attempt](index.md#pulls-of-an-attempt) with the step or the way back, for the attempt to read | It finds the failure for that head |
 | `CompareMerge` | Compares a merge with the conditions, and records what was missing | It finds its own result |
-| `OpenDefect` | Writes one `defect` for the findings that block a merged head, with their review as its origin. The item [needs the operator's yes](../../origins.md#rights-of-each-origin) only if its risk is `high`, or if the fix does more than repair what merged | It finds the `defect` of that review |
+| `OpenDefect` | Writes one `Defect` for the findings that block a merged head, with their review as its origin. The item [needs the operator's yes](../../origins.md#rights-of-each-origin) only if its risk is `High`, or if the fix does more than repair what merged | It finds the `Defect` of that review |
 
 ## Signals and waits
 
@@ -55,7 +55,7 @@ This page lists what the [pull workflow](index.md) calls, what it waits for, and
 
 ## Records
 
-- **For each merge,** it writes the conditions behind it, and which of them were missing. If a late review finds something that blocks, it writes the `defect`.
+- **For each merge,** it writes the conditions behind it, and which of them were missing. If a late review finds something that blocks, it writes the `Defect`.
 - **For a separate pull with configuration files,** it writes the targets.
 - **For a pull of an attempt,** it writes the failure, if there is one, so that the attempt can read it and close the pull.
 - **For every pull,** it writes its questions, the links to its builds, and each review when it opens one.

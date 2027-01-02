@@ -35,7 +35,7 @@ func (s Store) applyReport(
 	entries := make(map[string][]worker.StartReport, len(report.Starts))
 
 	for _, entry := range report.Starts {
-		key, err := s.databaseID("workload_start", entry.ID)
+		key, err := s.database.ID("workload_start", entry.ID)
 		if err != nil {
 			return err
 		}
@@ -157,7 +157,7 @@ func (s Store) markProgress(
 		listed_no=reservation_no, progress=NULLIF(CAST($2 AS bigint), -1), progressed_at=$3
 		WHERE id=$1 AND (listed_no IS NULL OR listed_no<>reservation_no
 		OR CAST($2 AS bigint)>coalesce(progress, -1))`,
-		start, progress, s.timeValue(time.Now()))
+		start, progress, s.database.TimeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("record the progress of a preparation: %w", err)
 	}
@@ -177,7 +177,7 @@ func (s Store) markStarted(
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts
 		SET started_at=$4, revision=revision+1 WHERE id=$1 AND worker_id=$2
 		AND reservation_no=$3 AND state='claimed' AND started_at IS NULL`,
-		start, workerKey, entry.Reservation, s.timeValue(entry.StartedAt))
+		start, workerKey, entry.Reservation, s.database.TimeValue(entry.StartedAt))
 	if err != nil {
 		return fmt.Errorf("record the start of a main process: %w", err)
 	}
@@ -189,7 +189,7 @@ func (s Store) markStarted(
 // the workload.
 func (s Store) lockWorkload(ctx context.Context, transaction *sql.Tx, key string) error {
 	query := "SELECT id FROM workloads WHERE id=$1"
-	if s.postgres {
+	if s.database.Postgres {
 		query += " FOR NO KEY UPDATE"
 	}
 

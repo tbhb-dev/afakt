@@ -11,12 +11,14 @@ go_library(
     srcs = [
         "boot.go",
         "host.go",
+        "managed.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/vmprovider",
         "//internal/app/workload",
+        "//internal/domain/worker",
         "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/folders",
@@ -37,6 +39,7 @@ go_test(
     deps = [
         "//internal/adapter/outbound/vmprovider",
         "//internal/app/workload",
+        "//internal/domain/worker",
         "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/folders",

@@ -34,6 +34,7 @@ exports_files(
     [
         "actionlint.yaml",
         "actions/affected-targets/action.yml",
+        "actions/delete-replaced-caches/action.yml",
         "actions/save-disk-cache/action.yml",
         "zizmor.yml",
     ] + glob(

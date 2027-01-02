@@ -32,8 +32,8 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 | Work | Subject | Agent |
 | --- | --- | --- |
 | `investigate` | The problem | A new one for each investigation. After a refused version, the one that wrote it |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review). It never took part in the investigation, and never wrote the proposal |
-| `verify` | The explanation | A new one. It had no part in the investigation, its reviews, or the fixes |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review). It never took part in the investigation, and never wrote the proposal |
+| `Verify` | The explanation | A new one. It had no part in the investigation, its reviews, or the fixes |
 
 **In the first build, an agent has one launch,** and its answer is the result. That's enough for all three. Until `Send` exists, a new agent corrects a refused version, with all the records.
 
@@ -59,7 +59,7 @@ Nobody asks for an investigation, so it needs limits. The operator sets these li
 | What happens | What the problem workflow does |
 | --- | --- |
 | Somebody [pauses](../../work-management/waiting.md#pauses) the problem | It starts nothing new. What runs can finish, and then the turn goes to another problem. Cases, verdicts, and answers still arrive. The problem can't end before the pause does |
-| Somebody stops one of its agents | The problem gets a pause in the name of whoever did that. The stopped launch doesn't count as an investigation |
+| Somebody cancels the task, or interrupts the conversation, of one of its agents | The problem gets a pause in the name of whoever did that. The launch that ends with it doesn't count as an investigation |
 | The operator stops everything, or safe mode begins | In the first case, its agents stop. It starts nothing until the operator has ended safe mode |
 | Somebody drops the problem | It cancels its review and its agent, waits until both have stopped, and ends |
 | Somebody cancels the workflow itself | The next wake starts it again |

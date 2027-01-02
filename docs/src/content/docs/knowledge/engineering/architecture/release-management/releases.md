@@ -53,7 +53,7 @@ This page is a proposal.
 
 **Nobody can take back the first publication.** Until then, afakt can still drop a release, for example because its build failed. After that, only a [withdrawal](publishing.md#withdrawals) is possible.
 
-**A failed build gets one more try.** If that fails too, afakt drops the release and opens a `defect` (proposed). Later releases often fail in the same way. Until somebody has fixed the `defect`, afakt adds them to it and doesn't open another one.
+**A failed build gets one more try.** If that fails too, afakt drops the release and opens a `Defect` (proposed). Later releases often fail in the same way. Until somebody has fixed the `Defect`, afakt adds them to it and doesn't open another one.
 
 **“Partly out” isn't a state,** because the publications show it.
 
@@ -80,14 +80,14 @@ For `semantic`, each pull says whether it breaks something for users or adds som
 
 With each setting, a person or an agent can also request a release. If merges come faster than builds, one release has two or more pulls. Anybody with access can pause the releases of a product. Withdrawals go on.
 
-**A finished goal doesn't start a release.** That's a circle, because the goal may only be `done` once its result is out. An agent that works on the goal requests the release instead.
+**A finished goal doesn't start a release.** That's a circle, because the goal may only be `Done` once its result is out. An agent that works on the goal requests the release instead.
 
 ## Before anybody gets it
 
 afakt publishes a release only under these conditions:
 
 1. Each commit is on the branch of its line, and its checks passed.
-2. Each pull has its [verdicts](../work-management/reviews.md#verdicts). If somebody merged one without them, the release waits for that review. After `changes-requested`, it waits until the [`defect` from that review](workflows/release/build-and-notes.md#proof-for-the-commits) is `done`, or its repair has merged and only criteria about a release or an environment are still open.
+2. Each pull has its [verdicts](../work-management/reviews.md#verdicts). If somebody merged one without them, the release waits for that review. After `ChangesRequested`, it waits until the [`Defect` from that review](workflows/release/build-and-notes.md#proof-for-the-commits) is `Done`, or its repair has merged and only criteria about a release or an environment are still open.
 3. If the product has two or more repositories, checks also passed for the parts together.
 4. Each artifact has its evidence, and the version is higher than every earlier one in the line.
 5. The notes say what to do about each break.
@@ -127,10 +127,10 @@ A **line** is a series of versions that gets fixes of its own, such as version 4
 For each [work item](../work-management/work-items.md), afakt works out where its result is out already. An item is out in a channel when the newest release there contains its merged pulls. It runs in an [environment](../change-management/environments.md#deployments) when the running deployment there has such a release. With two lines, each counts its own pulls.
 
 - **Nobody stores that as a state.** The answer can change, for example after a withdrawal.
-- **`done` doesn't wait for a release by itself.** Better tests are useful without one.
+- **`Done` doesn't wait for a release by itself.** Better tests are useful without one.
 - **If users need the result, a criterion says so.** One example is “the newest version 4 doesn't crash on an empty file.” Its [verification](../work-management/requirements.md#verifications) then looks at the release and not at a commit.
 - **For a hosted service, being out isn't enough.** The criterion is about an environment, and the verification looks at what runs there.
-- **After a withdrawal, the old item stays `done`.** Its fix needs a new item.
+- **After a withdrawal, the old item stays `Done`.** Its fix needs a new item.
 
 ## Open questions
 

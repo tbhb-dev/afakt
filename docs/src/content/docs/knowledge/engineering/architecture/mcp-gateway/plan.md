@@ -9,6 +9,19 @@ generated:
   at: "2026-12-29T17:30:00Z"
 tags: [afakt, mcp, architecture]
 sidebar: {label: Plan, order: 5}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/server/request-without-launch.yaml
+    - ../../../../../../requirements/server/tool-outside-rights.yaml
+    - ../../../../../../requirements/server/tool-argument-limits.yaml
+    - ../../../../../../requirements/server/tool-call-record.yaml
+    - ../../../../../../requirements/server/mcp-profile-change.yaml
+    - ../../../../../../requirements/server/accepted-tools.yaml
+    - ../../../../../../requirements/server/tool-credential-one-address.yaml
+    - ../../../../../../requirements/server/tool-credential-only-gateway.yaml
+    - ../../../../../../requirements/server/tool-call-time-limit.yaml
+    - ../../../../../../requirements/server/tool-call-once.yaml
+    - ../../../../../../requirements/server/tool-acts-as-agent.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

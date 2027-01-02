@@ -26,7 +26,8 @@ MAIN_JOB = ("ci.yml", "checks")
 # Bazel itself.
 COMMAND = re.compile(
     r"(?:(?:timeout (?:-k \S+ )?\S+ )?bazel "
-    r"|ci/run/hang-watchdog\.ps1 -Minutes \d+ -OutDir \S+ -- )"
+    # `is_bazel` writes X for a GitHub expression.
+    r"|ci/run/hang-watchdog\.ps1 -Minutes (?:\d+|X) -OutDir \S+ -- )"
     r"(?:test|build|fetch) [^;&|<>`]*"
 )
 TESTS = re.compile(r"\bbazel(?:isk)?\s+test\b|hang-watchdog\.ps1 .*-- test\b")
@@ -162,6 +163,7 @@ def test_a_job_with_tests_is_listed(
         'timeout -k 30s 80m bazel test "$GO_ACTION_ENV" //...',
         "# Why.\nbazel build \\\n  //cmd/afakt-workload\n",
         "ci/run/hang-watchdog.ps1 -Minutes 4 -OutDir d -- test //ci/release:sign_test",
+        "ci/run/hang-watchdog.ps1 -Minutes ${{ a && 1 || 2 }} -OutDir d -- test //a",
         "bazel test //a ${{ runner.os == 'Windows' && '//b' || '' }}",
     ],
 )

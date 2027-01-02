@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "tokeninput",
+    srcs = ["tokeninput.go"],
+    importpath = "go.tbhb.dev/afakt/internal/platform/cli/tokeninput",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/cli"],
+)
+
+go_test(
+    name = "tokeninput_test",
+    size = "small",
+    srcs = ["tokeninput_test.go"],
+    deps = [
+        ":tokeninput",
+        "//internal/platform/cli",
+    ],
+)

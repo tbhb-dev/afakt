@@ -54,24 +54,42 @@ jobs:
           GOPROXY='https://proxy.golang.org|https://proxy.golang.org/,direct' \
             go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
+          # ghcr.io can answer "not found" for some minutes for what it has. Read
+          # again, with about a minute of pauses in all. The last failure ends the step.
+          again() {
+            local pause
+            for pause in 2 4 8 16 32; do
+              "$@" && return
+              sleep "$pause"
+            done
+            "$@"
+          }
+          # Each try writes the file anew.
+          blob() { crane blob "$1" >"$2"; }
           # The guest kernel loads only signed modules. Trust a throwaway key.
+          # Signing deletes a key, but a failure before it must not leave one.
+          trap 'rm -rf "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"' EXIT
           ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           # The kernel embeds that key's certificate, so only the rest is in the
           # cache, from ci.yml's build before the merge. Upload nothing.
-          bazel build //images/vm-base:arm64 \
+          bazel build //images/vm-base:arm64 //images/vm-base:next-arm64 \
             --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           # All supervisor tests but one boot the image that people boot.
           pin=$(grep -- '-arm64@' internal/adapter/outbound/vmimage/images.txt)
-          layer=$(crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
-          crane blob "${pin%@*}@$layer" >"$RUNNER_TEMP/vz-inputs/pinned.tar"
+          layer=$(again crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
+          again blob "${pin%@*}@$layer" "$RUNNER_TEMP/vz-inputs/pinned.tar"
           # copies_repository boots the default image with Git offline.
-          crane pull --platform linux/arm64 --format=oci \
+          again crane pull --platform linux/arm64 --format=oci \
             ghcr.io/tbhb-dev/afakt-base-alpine:latest "$RUNNER_TEMP/vz-inputs/oci-git"
-          cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
+          cp .bazel-bin/images/vm-base/{arm64,next-arm64}.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")
+          # Signing deletes the key that it used, so the next image gets a copy.
+          cp -R "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"
           PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign \
             "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/vz-inputs/arm64.tar"
+          PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign \
+            "$RUNNER_TEMP/next-test-key" "$RUNNER_TEMP/vz-inputs/next-arm64.tar"
       - name: Upload the guest inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -98,12 +116,24 @@ jobs:
           name: vz-inputs
           path: ${{ runner.temp }}/vz-inputs
       - name: Boot vm-base and run the limits test
+        timeout-minutes: 20
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          limits=$(bash images/vm-base/built.sh //images/vm-base/limits:limits_test)
-          bash images/vm-base/boot.sh images/vm-base/vz.plist \
-            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift "$limits"
+          # Each image boots with its own limits test. A failed boot of one must
+          # not hide what the other finds.
+          boot() {
+            local limits
+            limits=$(bash images/vm-base/built.sh "$2") &&
+              bash images/vm-base/boot.sh images/vm-base/vz.plist \
+                "$VZ_INPUTS/$1.tar" images/vm-base/boot.swift "$limits"
+          }
+          status=0
+          boot arm64 //images/vm-base/limits:limits_test ||
+            { echo "::error::The boot of arm64 failed."; status=1; }
+          boot next-arm64 //internal/modules/workloads/internal/entrypoint/limits:limits_test ||
+            { echo "::error::The boot of next-arm64 failed."; status=1; }
+          exit "$status"
       - name: Run the workload supervisor tests
         # A failed boot step must not hide what these tests find.
         if: ${{ !cancelled() }}
@@ -117,14 +147,16 @@ jobs:
           { read -r supervisor && read -r tests && read -r local_tests && read -r cli; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
             "$local_tests" "$cli"
+      # The boot tests of the new tree's supervisor run here too.
       - name: Boot vm-base through the Mac VM driver alone
         if: ${{ !cancelled() }}
-        timeout-minutes: 10
+        timeout-minutes: 20
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
           outputs=$(bash images/vm-base/built.sh --jobs=2 \
-            //internal/adapter/outbound/vz/boottest:boottest_test \
-            //internal/adapter/outbound/vmprovider/boottest/testdata/dial:dial)
-          { read -r binary && read -r helper; } <<<"$outputs"
-          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper"
+            //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test \
+            //internal/modules/workloads/internal/osdrivers/macos/vz/boottest/testdata/dial:dial \
+            //cmd/afakt-workload-next:signed //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next)
+          { read -r binary && read -r helper && read -r supervisor && read -r proxy; } <<<"$outputs"
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper" "$supervisor" "$proxy"

@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T08:23:03Z"
 tags: [afakt, incident-management, workflows, architecture]
 sidebar: {label: Gaps in the model, order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -44,8 +47,8 @@ The [incident model](../index.md) lacks some parts that the workflow needs. Each
 | Changes | When does the incident's hold let the incident's own change through? | Once everything else allows the change, and the workflow has [saved the logs](incident/steps.md#evidence-before-a-step) that it would destroy |
 | Changes | How does afakt learn that a [routine procedure](../../change-management/permission.md#when-it-stops-being-routine) caused an incident? | The incident says which suspect started it. The change area reads that |
 | Releases | Where does a withdrawal begin? | With a record that anybody with the right can write. The workflow of the release starts its attempts, and says when each destination is through |
-| Releases | What ends the hold after going back? | The first release that contains the pulls of the `defect` |
-| Problems | Who writes the problem for an incident? | [Answered](../../problem-management/workflows/index.md#what-incidents-have-to-deliver). Only `AddCase`, a call of the problem area. The incident workflow calls it [at two moments](incident/end.md#after-the-product-works-again): when the product works again and nobody knows the cause, and after the time to watch if no `defect` has an approval. How it compares two failures is up to the problem area, and so is everything after that |
+| Releases | What ends the hold after going back? | The first release that contains the pulls of the `Defect` |
+| Problems | Who writes the problem for an incident? | [Answered](../../problem-management/workflows/index.md#what-incidents-have-to-deliver). Only `AddCase`, a call of the problem area. The incident workflow calls it [at two moments](incident/end.md#after-the-product-works-again): when the product works again and nobody knows the cause, and after the time to watch if no `Defect` has an approval. How it compares two failures is up to the problem area, and so is everything after that |
 | Problems | What happens to a case if its incident turns out to be a false alarm or a duplicate? | [Answered](../../problem-management/problems.md#cases). It no longer counts. For a duplicate, the earlier incident is the case |
 | Problems | Where do a new workaround from a responder and the use of one go? | [Answered](../../problem-management/workflows/index.md#what-incidents-have-to-deliver). The incident workflow writes both to the problem, and for a use also what it did. The problem area only reads them |
 | Saved logs | How does afakt keep [what the workflow saves](incident/steps.md#evidence-before-a-step), for how long, and how do secrets come out of it? Which part saves the logs if this workflow doesn't, because the restart comes from a crash, or because the incident ends without any step? | Still to come, in a design of its own |

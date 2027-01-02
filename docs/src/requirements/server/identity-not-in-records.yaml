@@ -1,0 +1,36 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvss2e6a8caj5k747td76
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: keep each token, private key, pasted string, and certificate request out of logs, traces, crash reports, and Temporal
+x-afakt-reason: Whoever reads a record could otherwise use the identity.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  join-and-renewal:
+    method: test
+    level: part
+    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, and lets each of the two fail. Then comes the search, through the debug log, the audit records, and the answers."
+  renewal-of-a-supervisor:
+    method: test
+    level: part
+    shows: "In `TestWorkloadAPINoSecretInARecord` of `cmd/afakt-server-next`, a renewal and a reissue each succeed once, and also fail for a wrong proof, a wrong body, and a broken database. A search of the debug log, the audit records, and the refusals doesn't find a token or a certificate request."
+  worker-program:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` joins a running worker to a running server, renews, removes it, and joins it again. Its search covers the logs of both, the audit records, the answers, and the records in the worker's folder. It looks there for each token, statement, and certificate request that went over the wire, and for the worker's lasting key."
+  launch:
+    method: test
+    level: part
+    shows: "A launch needs the same search, also one that fails, and it comes when later changes give workloads their identities. The worker needs it then. On the worker's computer, `TestSuperviseNormalUse` of the supervisor searches the proxy's handover, its log, the container, and the files of a boot for the supervisor's own token."
+  core-dumps:
+    method: test
+    level: part
+    shows: "`afakt-server-next` doesn't turn core dumps off yet, and a later change does that."

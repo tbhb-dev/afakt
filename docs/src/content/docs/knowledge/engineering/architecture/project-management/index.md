@@ -38,7 +38,7 @@ Each [event](../events/envelope.md#names) contains its project, so the server ca
 
 Planned [workflows](workflows/index.md) keep a project's records and its forge in step. They're part of the [integration service](integration-service/index.md).
 
-Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all. Neither do its [forge connection and the installations](integrations.md#parts-of-an-integration), which any number of projects can use.
+Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all. Neither do its [forge provider and the connections](integrations.md#parts-of-an-integration), which any number of projects can use.
 
 ## Work across repositories and integrations
 
@@ -48,7 +48,7 @@ One piece of work can need changes in two or more repositories, and these can be
 2. The item is about the systems for the server and the app. Its plan describes both changes.
 3. Each repository gets a pull. The one for the app has the other one as its [blocker](../work-management/pulls.md#parts-of-a-pull), so it merges second.
 4. Each forge runs its own checks and merges its own pull. In afakt, both pulls are in one list, with their reviews.
-5. After both merges, a [verification](../work-management/requirements.md#verifications) looks at one commit from each repository. The item is `done`, and the tracker shows that too.
+5. After both merges, a [verification](../work-management/requirements.md#verifications) looks at one commit from each repository. The item is `Done`, and the tracker shows that too.
 
 That works because of these rules:
 
