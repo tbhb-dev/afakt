@@ -229,14 +229,14 @@ func sparse(t *testing.T, path string, size int64) {
 }
 
 // machine names the guest's files, and makes fresh disks in dir and an initrd
-// that has the certificates of this boot. The driver links to all of them, so dir
+// that has the boot files of this guest. The driver links to all of them, so dir
 // is on their file system.
 func machine(
 	t *testing.T, images guestImages, dir, work string, command ...string,
 ) (workloads.Machine, boottest.Config) {
 	t.Helper()
 
-	base, signed := filepath.Join(images.dir, "base"), filepath.Join(dir, "initrd.signed")
+	base, signed := filepath.Join(images.dir, "base"), filepath.Join(dir, "initrd.boot")
 	scratch, firstBoot := filepath.Join(dir, "scratch"), ""
 	sparse(t, scratch, scratchSize)
 
@@ -251,11 +251,9 @@ func machine(
 		panic(fmt.Sprint("measure the base disk: ", err))
 	}
 
-	host, credentials, err := bootfiles.New("workload_01boottest")
-	if err == nil {
-		err = credentials.WriteInitrd(filepath.Join(images.dir, "initrd"), signed)
-	}
+	host, credentials := boottest.NewHost(t, "workload_01boottest")
 
+	err = credentials.WriteInitrd(filepath.Join(images.dir, "initrd"), signed)
 	if err != nil {
 		t.Fatal(err)
 	}

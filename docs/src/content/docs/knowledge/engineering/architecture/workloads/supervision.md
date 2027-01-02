@@ -118,7 +118,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 | 2 | Write the workload configuration, prepare the disks, and write the boot configuration last | The same |
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the lock, and open the control socket | Supervisor |
-| 5 | Make the certificate and key for the host's end of the guest-proxy connection, and write the two files that the guest checks it with into the files that it boots from | Supervisor |
+| 5 | Make a key, get the server's certificate for it for the host's end of the guest-proxy connection, and write the two files that the guest checks it with into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Lock itself in its sandbox, and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
 | 8 | Open its own connection to the server. The proxy's socket comes when the proxy first has a request for the server | Supervisor |
@@ -129,7 +129,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 
 - **This is the order with the proxy's sandbox.** The first version has none, and [starts the machine first](../../../rfcs/0019-workload-trust-boundary/steps.md#order-of-the-start). The supervisor requests the values, accepts the guest's connection, and only then starts the proxy.
 - **With the sandbox, code from the guest can't run before step 11.** If the proxy can't lock itself in, the virtual machine doesn't start. A weaker mode doesn't exist.
-- **With [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload),** the server signs the workload's certificate. The files that the guest boots from have no secret for this connection.
+- **The server signs the workload's certificate,** as [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload) has it, and no virtual machine starts without it. The files that the guest boots from have no secret for this connection.
 - **Keys and values go through the pipe,** never through arguments or the environment, because other processes can read those.
 - **The control socket opens before the boot,** so that a destroy works during the boot too.
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.

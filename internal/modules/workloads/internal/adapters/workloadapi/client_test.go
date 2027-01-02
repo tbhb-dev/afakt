@@ -91,6 +91,7 @@ func saysNothingSecret(t *testing.T, access handover.Access, err error) {
 
 	for _, secret := range []string{
 		workloadapitest.Token, answered, "quoted-by-the-server",
+		"BEGIN CERTIFICATE", // The request, or a certificate of an answer.
 		strings.TrimPrefix(access.Origin, "https://"),
 	} {
 		if strings.Contains(err.Error(), secret) {

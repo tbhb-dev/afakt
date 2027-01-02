@@ -18,6 +18,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/bootfiles",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/platform/spiffe/spiffetest",
     ],
 )
 
@@ -28,6 +29,5 @@ go_test(
     deps = [
         "//internal/guestclient",
         "//internal/modules/workloads",
-        "//internal/modules/workloads/internal/adapters/bootfiles",
     ],
 )

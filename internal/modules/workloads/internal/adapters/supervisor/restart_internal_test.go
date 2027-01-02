@@ -14,6 +14,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json/v2"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -52,6 +53,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -341,7 +343,7 @@ func (world *restart) serveWorkloadAPI(ctx context.Context) {
 	world.t.Helper()
 
 	authority := spiffetest.NewAuthority(world.t, workloadapitest.Domain)
-	stand := restartAuthority{workload: world.created.WorkloadID}
+	stand := restartAuthority{world: world, authority: authority}
 
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Log: slog.New(slog.DiscardHandler),
@@ -414,8 +416,11 @@ func freePort(ctx context.Context, t *testing.T) string {
 }
 
 // restartAuthority takes the supervisor's made-up token for one of the workload's
-// first instance. It signs nothing, because no test renews.
-type restartAuthority struct{ workload string }
+// first instance, and signs a certificate of the workload. It signs no token.
+type restartAuthority struct {
+	world     *restart
+	authority *spiffetest.Authority
+}
 
 func (a restartAuthority) Token(
 	_ context.Context, authorization secrets.Bytes, _ identity.Audience,
@@ -424,7 +429,9 @@ func (a restartAuthority) Token(
 		return workloadapi.Proof{}, workloadapi.ErrProofRefused
 	}
 
-	return workloadapi.Proof{WorkloadID: a.workload, Instance: 1, VouchedAt: time.Now()}, nil
+	return workloadapi.Proof{
+		WorkloadID: a.world.created.WorkloadID, Instance: 1, VouchedAt: time.Now(),
+	}, nil
 }
 
 func (restartAuthority) WorkloadToken(
@@ -433,14 +440,26 @@ func (restartAuthority) WorkloadToken(
 	return identity.Token{}, errNotSigned
 }
 
-func (restartAuthority) WorkloadCertificate(
-	context.Context, string, secrets.Bytes,
+func (a restartAuthority) WorkloadCertificate(
+	_ context.Context, workloadID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
-	return nil, errNotSigned
+	block, _ := pem.Decode(request.Reveal())
+	if block == nil {
+		return nil, errNotSigned
+	}
+
+	parsed, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil, errNotSigned
+	}
+
+	named := "spiffe://" + workloadapitest.Domain + "/workload/" + workloadID
+
+	return a.authority.IssueFor(a.world.t, parsed.PublicKey, []string{named}), nil
 }
 
-func (restartAuthority) TrustBundle(context.Context) ([]byte, error) {
-	return nil, errNotSigned
+func (a restartAuthority) TrustBundle(context.Context) ([]byte, error) {
+	return a.authority.Bundle(a.world.t).Marshal()
 }
 
 var errNotSigned = errors.New("this stand-in signs nothing")
@@ -888,7 +907,7 @@ func runRestartSupervisor() error {
 
 	machine := &restartMachine{listener: listener, exited: make(chan workloads.VMExit, 1)}
 	supervise := func(ctx context.Context, boot vmprovider.Boot) (vmprovider.Session, error) {
-		err := standInGuest(ctx, folder, machine, &boot)
+		err := standInGuest(ctx, folder, machine)
 		if err != nil {
 			return nil, err
 		}
@@ -908,18 +927,30 @@ func runRestartSupervisor() error {
 	})
 }
 
-// standInGuest connects a guest to the boot, with identities of the fixture. Its
-// command exits with 7 once its input has ended, after the guest has noted what it
-// got.
+// standInGuest connects a guest to the boot, which knows its host by the boot files
+// that the supervisor wrote. Its command exits with 7 once its input has ended, after
+// the guest has noted what it got.
 func standInGuest(
-	ctx context.Context, folder *os.Root, machine *restartMachine, boot *vmprovider.Boot,
+	ctx context.Context, folder *os.Root, machine *restartMachine,
 ) error {
-	identity, host, err := newLinkIdentities()
+	written, err := os.ReadFile(filepath.Join("boot", "initrd.boot"))
 	if err != nil {
 		return err
 	}
 
-	boot.Identity = identity
+	// The first certificate and the one ID of the archive. PEM starts on a line of its own.
+	block, _ := pem.Decode(written[max(0, bytes.Index(written, []byte("-----BEGIN"))):])
+	_, named, found := bytes.Cut(written, []byte("spiffe://"))
+	named, _, _ = bytes.Cut(named, []byte("\n"))
+
+	if block == nil || !found {
+		return errUnknown
+	}
+
+	host, err := guestcheck.Parse(pem.EncodeToMemory(block), []byte("spiffe://"+string(named)+"\n"))
+	if err != nil {
+		return err
+	}
 
 	fake := &testGuest{
 		Operations:  nil,

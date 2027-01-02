@@ -22,8 +22,11 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 const (
@@ -33,6 +36,15 @@ const (
 	// sizedArguments is what a guest is told about its two writable disks.
 	sizedArguments = " afakt.scratch=%d afakt.scratch.blank=1 afakt.work=%d "
 )
+
+// madeUpAccess is what a worker gives the supervisor, for a server that no test calls.
+func madeUpAccess(t *testing.T) handover.Access {
+	t.Helper()
+
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+
+	return workloadapitest.AccessTo(t, authority, "https://127.0.0.1:1")
+}
 
 // instancePlan is a plan with stand-ins for the images, which every workload shares.
 func instancePlan(t *testing.T) boot {
@@ -111,7 +123,7 @@ func TestInstanceFilesAreOneVMsOwn(t *testing.T) {
 func boundMachine(t *testing.T, plan boot) []string {
 	t.Helper()
 
-	spec, _, err := plan.signedMachine(context.Background())
+	spec, err := plan.bootMachine(context.Background(), madeUpAccess(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,6 +168,7 @@ func boundMachine(t *testing.T, plan boot) []string {
 
 // keptWorkload is one workload's folder, and what its instances have written.
 type keptWorkload struct {
+	access handover.Access
 	plan   boot
 	dir    string
 	spec   workloads.Machine
@@ -170,12 +183,12 @@ func (w *keptWorkload) boot(draw *rapid.T) {
 		draw.Skip("a VM runs")
 	}
 
-	spec, _, err := w.plan.signedMachine(context.Background())
+	spec, err := w.plan.bootMachine(context.Background(), w.access)
 	if err != nil {
 		draw.Fatal(err)
 	}
 
-	discardSigned() // As the guest's sign-in does.
+	discardBootInitrd() // As the guest's sign-in does.
 
 	w.spec, w.booted = spec, true
 	w.check(draw)
@@ -276,11 +289,12 @@ func (w *keptWorkload) crash(*rapid.T) { w.booted = false }
 // a crash that left its footer, and a new one is still formatted. Liveness: once
 // the VM is gone, only that disk is left.
 func TestInstanceFilesKeepTheWorkspace(t *testing.T) {
-	plan := instancePlan(t)
+	plan, access := instancePlan(t), madeUpAccess(t)
 
 	rapid.Check(t, func(draw *rapid.T) {
 		var workload keptWorkload
 
+		workload.access = access
 		workload.plan, workload.dir, workload.data = plan, t.TempDir(), make([]byte, grownSize)
 		t.Chdir(workload.dir)
 		workload.boot(draw)

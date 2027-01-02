@@ -635,6 +635,7 @@ CONTROL_CODE = [
     "//internal/support/telemetry:repo_files",
     "//internal/modules/workloads/afaktworkloadproxy:repo_files",
     "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
+    "//internal/modules/workloads/internal/adapters/workloadapi:repo_files",
     "//internal/modules/workloads/internal/guest/agent:repo_files",
     "//internal/modules/workloads/internal/osdrivers/macos/vz/boottest:repo_files",
     "//internal/platform/spiffe/guestcheck:repo_files",

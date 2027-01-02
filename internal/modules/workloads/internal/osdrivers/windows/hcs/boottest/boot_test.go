@@ -40,10 +40,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor/boottest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
@@ -105,7 +105,7 @@ func commandLine(t *testing.T, disks []workloads.Disk) string {
 	return args.String()
 }
 
-// machine makes the disks of a VM, and the certificates of this boot in its
+// machine makes the disks of a VM, and the boot files of its guest in its
 // initrd, and gives the VM files of its own in a new folder.
 func machine(t *testing.T) instance {
 	t.Helper()
@@ -136,10 +136,10 @@ func machineWith(t *testing.T, work string, firstBoot bool) instance {
 		t.Fatal(err)
 	}
 
-	identity, files, err := bootfiles.New("wl_boottest")
+	certificate, files := boottest.NewHost(t, "wl_boottest")
 	initrd := filepath.Join(dir, "initrd")
 
-	err = errors.Join(err, files.WriteInitrd(filepath.Join(inputs, "initrd"), initrd))
+	err = files.WriteInitrd(filepath.Join(inputs, "initrd"), initrd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func machineWith(t *testing.T, work string, firstBoot bool) instance {
 		t.Fatal(err)
 	}
 
-	return instance{spec: spec, certificate: identity.Certificate, image: image}
+	return instance{spec: spec, certificate: certificate, image: image}
 }
 
 // machineDisks lists a VM's disks in the order that Windows attaches them. A

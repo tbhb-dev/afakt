@@ -41,8 +41,8 @@ const (
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
-	// signedInitrd, in the boot folder, has this boot's files until its sign-in.
-	signedInitrd = "initrd.signed"
+	// bootInitrd, in the boot folder, has this boot's files until its sign-in.
+	bootInitrd = "initrd.boot"
 	// imageSettings, in the workload directory, names the image's disk and what
 	// the image says to run.
 	imageSettings = "image.json"

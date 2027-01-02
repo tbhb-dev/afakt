@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 const (
@@ -56,7 +58,7 @@ type System struct {
 
 // Config is what the host needs to sign a guest in and create its container.
 type Config struct {
-	Host     bootfiles.Identity
+	Host     tls.Certificate
 	Create   guestv1.ContainerCreateParams
 	SignedIn func()
 }
@@ -68,6 +70,25 @@ type Boot struct {
 	Config  Config
 	Console func() string
 	Crashes bool
+}
+
+// NewHost makes what the ends of a boot's link hold, from an authority in memory that stands for the server's: the
+// host's certificate for the workload with this ID, and the guest's boot files.
+func NewHost(tb testing.TB, workloadID string) (tls.Certificate, bootfiles.Guest) {
+	tb.Helper()
+
+	const domain = "prod.example.com"
+
+	authority := spiffetest.NewAuthority(tb, domain)
+	bundle, errBundle := authority.Bundle(tb).Marshal()
+	guest, errGuest := bootfiles.New(domain, bundle, workloadID)
+
+	err := errors.Join(errBundle, errGuest)
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	return *authority.Workload(tb, workloadID), guest
 }
 
 // VM is a running VM. Launch signs its guest in.
@@ -391,7 +412,7 @@ func (v *VM) connect(config Config) error {
 		return fmt.Errorf("accept guest: %w", err)
 	}
 
-	id := guestclient.Identity{Certificate: config.Host.Certificate}
+	id := guestclient.Identity{Certificate: config.Host}
 
 	session, err := guestclient.Connect(ctx, conn, id)
 	if err != nil {
@@ -465,12 +486,12 @@ func (s System) bootAndShutdown(t *testing.T) {
 	guest.Stop()
 }
 
-func workloadID(id bootfiles.Identity) (string, error) {
-	if len(id.Certificate.Certificate) == 0 {
+func workloadID(host tls.Certificate) (string, error) {
+	if len(host.Certificate) == 0 {
 		return "", errWorkloadID
 	}
 
-	leaf, err := x509.ParseCertificate(id.Certificate.Certificate[0])
+	leaf, err := x509.ParseCertificate(host.Certificate[0])
 	if err != nil {
 		return "", fmt.Errorf("parse host certificate: %w", err)
 	}
@@ -493,10 +514,7 @@ func (s System) wrongCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	host, _, err := bootfiles.New(id)
-	if err != nil {
-		t.Fatal(err)
-	}
+	host, _ := NewHost(t, id) // Of another authority.
 
 	boot.Config.Host, boot.Config.SignedIn = host, func() { t.Error("the guest signed in") }
 	guest, began := boot.Start(t), time.Now()
