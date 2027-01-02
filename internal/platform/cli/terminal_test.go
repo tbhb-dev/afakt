@@ -4,6 +4,7 @@
 package cli_test
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"os"
@@ -22,8 +23,8 @@ const (
 	claudeKey = "CLAUDECODE"
 )
 
-// terminal returns the program's side of a new terminal.
-func terminal(t *testing.T) *os.File {
+// terminal returns the person's and the program's sides of a new terminal.
+func terminal(t *testing.T, width uint16) (*os.File, *os.File) {
 	t.Helper()
 
 	person, program, err := pty.Open()
@@ -40,12 +41,12 @@ func terminal(t *testing.T) *os.File {
 		_ = person.Close()
 	})
 
-	err = pty.Setsize(person, &pty.Winsize{Rows: 30, Cols: columns, X: 0, Y: 0})
+	err = pty.Setsize(person, &pty.Winsize{Rows: 30, Cols: width, X: 0, Y: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return program
+	return person, program
 }
 
 func regularFile(t *testing.T) *os.File {
@@ -66,7 +67,8 @@ func regularFile(t *testing.T) *os.File {
 func TestInteractive(t *testing.T) {
 	t.Parallel()
 
-	screen, file := terminal(t), regularFile(t)
+	_, screen := terminal(t, columns)
+	file := regularFile(t)
 
 	for _, test := range []struct {
 		name      string
@@ -100,7 +102,7 @@ func TestInteractive(t *testing.T) {
 func TestReadOutput(t *testing.T) {
 	t.Parallel()
 
-	screen := terminal(t)
+	_, screen := terminal(t, columns)
 	agent := map[string]string{claudeKey: "1"}
 
 	for _, test := range []struct {
@@ -136,6 +138,36 @@ func TestReadOutputInvalid(t *testing.T) {
 	_, err := p.ReadOutput(cli.RegisterOutputFlags(new(cobra.Command), prefix), io.Discard)
 	if _, ok := errors.AsType[*cli.FlagError](err); !ok {
 		t.Errorf("got %v, want a usage error", err)
+	}
+}
+
+func TestExitKeepsDiagnosticOnOneLine(t *testing.T) {
+	t.Parallel()
+
+	const (
+		width   = 60
+		code    = "sign-out-cleanup-failed"
+		message = "Certificates and open streams can continue until they expire or you run the server command."
+		want    = "error: " + code + ": " + message + "\n"
+	)
+
+	for _, mode := range []cli.OutputMode{
+		{Format: cli.ModeHuman, Agent: false},
+		{Format: cli.ModePlain, Agent: false},
+		{Format: cli.ModePlain, Agent: true},
+	} {
+		person, screen := terminal(t, width)
+		if got := cli.TerminalWidth(screen); got != width {
+			t.Fatalf("terminal width = %d, want %d", got, width)
+		}
+
+		status := cli.Exit(cli.NewCodeError(code, message), screen, mode)
+
+		line, err := bufio.NewReader(person).ReadString('\n')
+		if err != nil || status != 1 || strings.ReplaceAll(line, "\r\n", "\n") != want {
+			t.Errorf("Exit in %+v returned %d and wrote %q, read error %v, want status 1 and %q",
+				mode, status, line, err, want)
+		}
 	}
 }
 

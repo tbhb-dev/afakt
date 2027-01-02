@@ -12,7 +12,6 @@ import (
 	"io"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -241,49 +240,11 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 				SchemaVersion: "v1",
 			})
 		} else {
-			_, _ = io.WriteString(stderr, diagnosticText(TerminalWidth(stderr), code, message))
+			_, _ = io.WriteString(stderr, "error: "+code+": "+plainMessage(message)+"\n")
 		}
 	}
 
 	return exitCode
-}
-
-func diagnosticText(width int, code, message string) string {
-	const indent = "  "
-
-	label := "error: " + code + ":"
-	message = plainMessage(message)
-
-	if width <= len(indent)+utf8.UTFMax || len(label)+1+len(message) <= width {
-		return label + " " + message + "\n"
-	}
-
-	var out strings.Builder
-
-	out.WriteString(label + "\n")
-
-	width -= len(indent)
-	for len(message) > width {
-		end := messageEnd(message, width)
-		out.WriteString(indent + message[:end] + "\n")
-		message = strings.TrimLeft(message[end:], " ")
-	}
-
-	out.WriteString(indent + message + "\n")
-
-	return out.String()
-}
-
-func messageEnd(message string, width int) int {
-	if end := strings.LastIndexByte(message[:width+1], ' '); end > 0 {
-		return end
-	}
-
-	for !utf8.RuneStart(message[width]) {
-		width--
-	}
-
-	return width
 }
 
 // messageOf is what Exit says about err. The text around a coded error can have
