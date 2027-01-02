@@ -14,6 +14,10 @@ x-afakt-relations:
     - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
+  fenced-database-writes:
+    method: test
+    level: part
+    shows: "`TestSQLiteSessions` and `TestPostgreSQLSessions` of `internal/modules/agents/internal/store` race two servers for a session's owner lease and run every fenced write at the stale epoch on SQLite and PostgreSQL, showing that the older owner never writes after takeover."
   fenced-takeover:
     method: test
     level: part

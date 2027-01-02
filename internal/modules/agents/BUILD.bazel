@@ -15,6 +15,7 @@ go_library(
         "errors.go",
         "launch.go",
         "launch_settings.go",
+        "session.go",
         "task.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents",
