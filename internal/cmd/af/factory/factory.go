@@ -15,7 +15,7 @@ import (
 )
 
 // Factory holds the streams, environment lookup, build label, random bytes of new IDs,
-// reader of the knowledge base, and runners of programs for one invocation.
+// and reader of the knowledge base for one invocation.
 type Factory struct {
 	Refused        func(list, text string) (string, error)
 	LogRefusal     func(line string)
@@ -32,8 +32,4 @@ type Factory struct {
 	Query    func(ctx context.Context, dir, tree string, filters []string) (kbquery.Answer, error)
 	Assemble func(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error)
 	Export   func(ctx context.Context, dir, rev string, filters []string) (kbquery.Export, error)
-
-	// check.Exec and check.Tests describe these two.
-	Run      func(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error
-	RunTests func(ctx context.Context, out io.Writer, args ...string) (string, error)
 }

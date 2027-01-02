@@ -24,6 +24,7 @@ amd64) machine='Advanced Micro Devices X86-64' cpu=x86_64 ;;
 arm64) machine=AArch64 cpu=aarch64 ;;
 esac
 export LC_ALL=C
+export AFAKT_OUTPUT=json # The binary in the image reads it, not AFAKT_NEXT_OUTPUT.
 readelf -h "$binary" | grep -E "Machine: +$machine$"
 headers=$(readelf -l -d "$binary")
 if grep -E 'INTERP|NEEDED' <<<"$headers"; then
@@ -41,7 +42,7 @@ if [[ $host == "$cpu" || -e /proc/sys/fs/binfmt_misc/qemu-$cpu ]]; then
     tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.json
     docker load -i "$TEST_TMPDIR/image.tar"
     trap 'docker image rm "$tag" >/dev/null' EXIT
-    actual=$(docker run --rm --network none --platform "linux/$arch" "$tag" /usr/local/bin/af version)
+    actual=$(docker run --rm --network none -e AFAKT_OUTPUT --platform "linux/$arch" "$tag" /usr/local/bin/af version)
   else
     echo "Docker unavailable, running the image executable directly"
     actual=$("$binary" version)
@@ -54,4 +55,4 @@ else
   exit 1
 fi
 echo "$image af version: $actual"
-[[ $actual == "${expected:-dev}" ]]
+[[ $actual == "{\"schema_version\":\"v1\",\"version\":\"${expected:-dev}\"}" ]]

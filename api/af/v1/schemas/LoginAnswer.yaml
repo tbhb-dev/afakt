@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The certificate of a sign-in, with what af needs to use it.
+type: object
+additionalProperties: false
+required: [certificate, expiresAt, trustBundle]
+properties:
+  certificate: {description: "The sign-in's certificate in PEM.", type: string, maxLength: 16384}
+  expiresAt: {description: "When the certificate ends, in RFC 3339.", type: string, maxLength: 32}
+  trustBundle: {$ref: ./TrustBundle.yaml}

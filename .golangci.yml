@@ -126,8 +126,10 @@ linters:
             - "!**/internal/modules/*/{config,registry}{,_*}.go"
             - "!**/internal/modules/faults/*.go"
             - "**/internal/platform/{bytesize,history,typeid}/**.go"
+            - "**/pdk/go/{bytesize,typeid}/**.go"
             - "**/internal/platform/egress/{address,network}{,_test}.go"
             - "**/internal/platform/ownership/status{,_test}.go"
+            - "**/pdk/go/ownership/status{,_test}.go"
           deny:
             - pkg: net/http
             - pkg: database/sql
@@ -146,8 +148,10 @@ linters:
             - "**/internal/modules/*/internal/domain/**.go"
             - "**/internal/modules/*/{actions,events}/**.go"
             - "**/internal/platform/{bytesize,history,typeid}/**.go"
+            - "**/pdk/go/{bytesize,typeid}/**.go"
             - "**/internal/platform/egress/{address,network}{,_test}.go"
             - "**/internal/platform/ownership/status{,_test}.go"
+            - "**/pdk/go/ownership/status{,_test}.go"
           deny:
             - pkg: context$
             - pkg: net$
@@ -157,6 +161,7 @@ linters:
             - "**/internal/app/**/*.go"
             - "**/internal/modules/*/internal/app/**.go"
             - "**/internal/platform/ownership/ownership{,_test}.go"
+            - "**/pdk/go/ownership/ownership{,_test}.go"
           allow:
             - go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest
           deny:
@@ -174,21 +179,29 @@ linters:
               desc: "take the values that the use case needs"
             - pkg: go.tbhb.dev/afakt/internal/platform/osdrivers
               desc: "declare the interface that the use case needs beside it"
+            - pkg: go.tbhb.dev/afakt/pdk/go/osdrivers
+              desc: "declare the interface that the use case needs beside it"
         # M22 of RFC 0018. The platform packages on the list only hold values.
         "domain of a module":
           list-mode: lax
           files:
             - "**/internal/modules/*/internal/domain/**.go"
             - "**/internal/platform/{bytesize,history,typeid}/**.go"
+            - "**/pdk/go/{bytesize,typeid}/**.go"
             - "**/internal/platform/egress/{address,network}{,_test}.go"
             - "**/internal/platform/ownership/status.go"
+            - "**/pdk/go/ownership/status.go"
           allow:
             - go.tbhb.dev/afakt/internal/platform/bytesize$
             - go.tbhb.dev/afakt/internal/platform/egress$
             - go.tbhb.dev/afakt/internal/platform/history$
             - go.tbhb.dev/afakt/internal/platform/typeid$
+            - go.tbhb.dev/afakt/pdk/go/bytesize$
+            - go.tbhb.dev/afakt/pdk/go/typeid$
           deny:
             - pkg: go.tbhb.dev/afakt/internal/platform/
+              desc: "domain code imports only platform packages of values (M22)"
+            - pkg: go.tbhb.dev/afakt/pdk/go/
               desc: "domain code imports only platform packages of values (M22)"
             - pkg: os/
               desc: &no-io-desc "domain code does no input or output (M22)"
@@ -206,8 +219,11 @@ linters:
           list-mode: strict
           files:
             - "**/internal/{modules,platform}/**.go"
+            - "**/pdk/go/**.go"
             - "!$test"
             - "!**/internal/{modules,platform}/**/*test/**"
+            - "!**/pdk/go/**/*test/**"
+            - "!**/pdk/go/{health,osdrivers,problemdetails}/**"
             - "!**/internal/modules/*/internal/{activities,adapters,cli,commands,guest,mcp,osdrivers,wiring,workflows}/**"
             - "!**/internal/modules/*/{af,afakt,afaktdev,afaktentrypoint,afaktguest,afaktguestinit}/**"
             - "!**/internal/modules/*/{afaktrelease,afaktserver,afaktup,afaktwatchdog,afaktworker,afaktworkload,afaktworkloadproxy}/**"
@@ -255,6 +271,7 @@ linters:
           files:
             - "**/internal/{modules,platform,httpapi,guestclient}/**.go"
             - "**/sdk/**.go"
+            - "**/pdk/go/**.go"
             - "**/cmd/{*-next,afakt-dev,afakt-entrypoint,afakt-release}/**.go"
             - "!**/internal/platform/database/**"
           deny:
@@ -266,6 +283,12 @@ linters:
               desc: *database
             - pkg: modernc.org/sqlite
               desc: *database
+        "public packages":
+          files:
+            - "**/pdk/go/**.go"
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/
+              desc: "public packages do not import internal packages"
         "all files":
           deny:
             - pkg: go.tbhb.dev/tbhbdev
@@ -377,7 +400,7 @@ linters:
     rules:
       - path-except: "(^|/)internal/domain/|(^|/)internal/modules/[^/]+/((actions|events)/|[^/]+\\.go$)|\
           (^|/)internal/platform/((bytesize|history|typeid)/|egress/(address|network)(_test)?\\.go$|\
-          ownership/status(_test)?\\.go$)"
+          ownership/status(_test)?\\.go$)|(^|/)pdk/go/((bytesize|typeid)/|ownership/status(_test)?\\.go$)"
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'
       # Fault handling wraps calls with deadlines and timestamps its reports.
@@ -420,11 +443,15 @@ linters:
       - path: '^internal/(adapter/outbound|modules/models/internal/adapters)/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [forbidigo]
         text: 'inside faults\.Call'
-      # M44: a test passes its own listener, and only a module's internal/ is held to it.
-      - path-except: '(^|/)internal/modules/[^/]+/internal/'
+      # M44: a test passes its own listener, and modules and PDK packages keep listeners in osdrivers.
+      - path-except: '(^|/)(internal/modules/[^/]+/internal|pdk/go)/'
         linters: [forbidigo]
         text: 'open no listener here'
-      - path: '(^|/)internal/modules/[^/]+/internal/([^/]+/)*osdrivers/|_test\.go$'
+      - path: '(^|/)internal/modules/[^/]+/internal/([^/]+/)*osdrivers/|(^|/)pdk/go/osdrivers/|_test\.go$'
+        linters: [forbidigo]
+        text: 'open no listener here'
+      # The copied health server opens its own loopback listener.
+      - path: '^pdk/go/health/health\.go$'
         linters: [forbidigo]
         text: 'open no listener here'
       # Reason: prints a failed update's retry time for a person (time-007).
@@ -579,6 +606,10 @@ linters:
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows job, thread, and process APIs with struct pointers
       - path: '(^|/)internal/platform/osdrivers/windows/jobobject/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows job, thread, and process APIs with struct pointers
+      - path: '(^|/)pdk/go/osdrivers/windows/jobobject/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers

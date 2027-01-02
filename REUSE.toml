@@ -7,6 +7,7 @@ version = 1
 path = [
   "go.mod",
   "internal/**/testdata/fuzz/**",
+  "pdk/go/**/testdata/fuzz/**",
   "internal/app/llmgateway/testdata/*.http",
   "internal/modules/models/internal/app/testdata/*.http",
   "internal/driver/*/folders/testdata/matrix.txt",
