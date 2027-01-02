@@ -11,8 +11,14 @@ repo_files()
 go_binary(
     name = "af-next",
     embed = [":af-next_lib"],
-    pure = "on",
-    static = "on",
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    static = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     tags = ["go-lint"],
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
@@ -44,12 +50,14 @@ go_library(
     deps = [
         "//internal/modules/agents/af",
         "//internal/modules/forge/af",
+        "//internal/modules/identity/af",
         "//internal/modules/knowledge/af",
         "//internal/modules/workloads/af",
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/program",
+        "//sdk/go",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -60,6 +68,7 @@ go_test(
         "agent_test.go",
         "main_test.go",
         "process_test.go",
+        "remote_test.go",
         "server_test.go",
         "sibling_test.go",
     ],
@@ -71,13 +80,19 @@ go_test(
     env = {"AF_NEXT_TEST_BIN": "$(rootpath :af-next)"},
     rundir = ".",
     deps = [
+        "//internal/modules/identity",
+        "//internal/modules/identity/af",
+        "//internal/platform/atomicfile",
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
         "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/process",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
         "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
+        "//sdk/go",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],
 )
@@ -105,8 +120,10 @@ linked_test(
         "go.tbhb.dev/afakt/internal/support/",
         "go.temporal.io/",
         "modernc.org/",
-        "runtime/cgo",
-    ],
+    ] + select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["runtime/cgo"],
+    }),
 )
 
 [

@@ -27,12 +27,12 @@ af-next-workload-run - run a command in a new workload through the server
 ## Synopsis
 
 ```text
-af-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-i] [-- COMMAND [ARG...]]
+af-next [--socket PATH] workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-i] [-- COMMAND [ARG...]]
 ```
 
 ## Description
 
-The command creates a workload through the server's Unix socket. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes.
+The command creates a workload on the server. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes.
 
 Without `-i`, the workload's command doesn't get any input. With `-i`, `run` reads its own standard input to the end and stores it on the server before it creates the workload. The input is complete before the command starts, and the command gets the whole input, then its end. It can't answer a question later, and `run` has no option for a terminal. In a terminal, press Ctrl-D on an empty line to end the input. The input has at most 8 MiB. The server keeps it until the workload has ended, and at least 24 hours after the upload. A workload whose command has exited hasn't ended, and `af-next` can't end one yet, so for now the input stays on the server. The worker's computer keeps a copy, readable only by the worker's account, until the virtual machine is gone.
 
@@ -44,7 +44,7 @@ When a Windows worker has reported weaker isolation to the server, `run` first p
 warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
 ```
 
-Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `af-next workload view ID` to check it and `af-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
+Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `af-next workload view ID` to check it and `af-next workload stop ID` to stop it if it's still running. Both commands need to reach the same server.
 
 If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. That failure sends the stop request, and `run` returns 125. A workload that writes nothing more to that stream keeps running until its command ends.
 
@@ -56,6 +56,8 @@ When `SIGKILL` ends the client, the workload keeps running. Check `af-next workl
 
 `COMMAND`, `ARG`
 : Put `--` before the command and its arguments. `af` sends those words as the main container's command. Leave them out to let the image supply its command.
+
+The command uses the saved sign-in from `af auth login`. On the server's computer, `--socket PATH` or `AFAKT_NEXT_SOCKET` selects its Unix socket instead.
 
 ## Options
 

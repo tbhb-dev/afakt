@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package serverclient shares the server socket configuration, peer check,
-// invocation formatting, and server version explanation between command-line programs.
+// Package serverclient selects the server for a command and formats commands that
+// reach that server.
 package serverclient
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -54,7 +55,8 @@ func SameUser(conn *net.UnixConn) error {
 type Session struct {
 	process cli.Process
 	flags   *pflag.FlagSet
-	server  *sdk.Client // The one that the command used, if it made one.
+	server  *sdk.Client                // The one that the command used, if it made one.
+	remote  func() (sdk.Config, error) // Reads the saved sign-in once, if necessary.
 	// agent returns the value of the Afakt-Agent header. It detects once.
 	agent func() string
 }
@@ -70,7 +72,7 @@ type detector func(getenv func(string) string) (agentdetect.Agent, bool)
 func newSession(process cli.Process, flags *pflag.FlagSet, detect detector) *Session {
 	agent := sync.OnceValue(func() string { return agentHeader(process.Getenv, detect) })
 
-	return &Session{process: process, flags: flags, server: nil, agent: agent}
+	return &Session{process: process, flags: flags, server: nil, remote: nil, agent: agent}
 }
 
 // agentHeader says which agent runs the program, or nothing without one. A detection
@@ -104,19 +106,34 @@ func agentHeader(getenv func(string) string, detect detector) string {
 	}
 }
 
-// Client returns the client of the server, checking that the listener is the same user.
-// A command calls it when it runs, after the flags are parsed. Each request opens its own
-// connection, so there's nothing to close.
+// UseRemote supplies the signed-in client configuration for commands without a socket.
+// The caller supplies the sign-in reader without opening the store.
+func (s *Session) UseRemote(load func() (sdk.Config, error)) {
+	s.remote = sync.OnceValues(load)
+}
+
+// Client selects the server when a command runs, after its flags are parsed.
 func (s *Session) Client() (*sdk.Client, error) {
+	if s.server != nil {
+		return s.server, nil
+	}
+
 	socket, err := socketPath(s.process, s.flags)
+	config := sdk.Config{
+		Address: "", Socket: socket, CheckPeer: SameUser, Timeout: 0, MaxAnswer: 0,
+	}
+
+	if errors.Is(err, errSocketRequired) && !s.flags.Changed(SocketFlag) && s.remote != nil {
+		config, err = s.remote()
+	}
+
 	if err != nil {
 		return nil, err
 	}
 
-	client, err := sdk.New(sdk.Config{
-		Address: "", Socket: socket, CheckPeer: SameUser, Timeout: 0, MaxAnswer: 0,
-		Agent: s.agent(),
-	})
+	config.Agent = s.agent()
+
+	client, err := sdk.New(config)
 	if err != nil {
 		return nil, fmt.Errorf("make the client: %w", err)
 	}
@@ -124,6 +141,13 @@ func (s *Session) Client() (*sdk.Client, error) {
 	s.server = client
 
 	return client, nil
+}
+
+// Close releases an idle TLS connection at the end of a command.
+func (s *Session) Close() {
+	if s.server != nil {
+		s.server.CloseIdleConnections()
+	}
 }
 
 // Invocation returns the start of a command line that runs this program against the same
@@ -147,8 +171,15 @@ func (s *Session) InvocationFor(name string) string {
 
 // SiblingInvocation is [Session.InvocationFor] the program called name beside the running
 // one, so that the line works without that program on the path. If it can't be found, the
-// line has the bare name.
+// line has the bare name. With a remote sign-in the program runs on the server's computer.
 func (s *Session) SiblingInvocation(name string) string {
+	if s.remote != nil {
+		_, err := socketPath(s.process, s.flags)
+		if errors.Is(err, errSocketRequired) && !s.flags.Changed(SocketFlag) {
+			return shellword.Program(name)
+		}
+	}
+
 	path, err := program.Find(name)
 	if err != nil {
 		path = name
@@ -166,6 +197,10 @@ func (s *Session) ExplainVersion(ctx context.Context, err error) error {
 	return serverfailure.ExplainVersion(ctx, s.server, s.process.Version, err)
 }
 
+var errSocketRequired = cli.NewCodeError("socket-required",
+	"Name the server's Unix socket with --"+SocketFlag+" or "+SocketVariable+
+		". It's server.sock in the server's data folder.")
+
 // socketPath returns the server's socket path from the parsed flags and the environment
 // of process. The new server has no default folder yet, so the socket has no default either.
 func socketPath(process cli.Process, flags *pflag.FlagSet) (string, error) {
@@ -182,9 +217,7 @@ func socketPath(process cli.Process, flags *pflag.FlagSet) (string, error) {
 
 	switch {
 	case socket == "":
-		return "", cli.NewCodeError("socket-required",
-			"Name the server's Unix socket with --"+SocketFlag+" or "+SocketVariable+
-				". It's server.sock in the server's data folder.")
+		return "", errSocketRequired
 	case !filepath.IsAbs(socket):
 		return "", cli.NewCodeError("socket-not-absolute", "--"+SocketFlag+" and "+
 			SocketVariable+" take an absolute path, such as /path/to/data/server.sock.")

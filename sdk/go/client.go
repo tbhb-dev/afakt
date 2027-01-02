@@ -24,6 +24,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -62,7 +63,11 @@ var (
 	ErrAnswerTooLarge = errors.New("the afakt server's answer is over the size limit")
 )
 
-var errNoHTTP2 = errors.New("the server doesn't speak HTTP/2")
+var (
+	errNoHTTP2     = errors.New("the server doesn't speak HTTP/2")
+	errOtherServer = errors.New("the request names another server")
+	errNoRequest   = errors.New("the request or its URL is missing")
+)
 
 // Config says where the server is, and limits its answers.
 type Config struct {
@@ -102,6 +107,7 @@ type Client struct {
 	through http.RoundTripper
 	kept    bool   //exhaustruct:optional // The connection stays for the next request.
 	agent   string //exhaustruct:optional // [Config.Agent].
+	origin  string //exhaustruct:optional // The only host allowed to receive TLS requests.
 }
 
 // New returns a client for one server.
@@ -128,6 +134,15 @@ func New(config Config) (*Client, error) {
 		return nil, fmt.Errorf("new client: %w", ErrConfig)
 	case config.Socket != "":
 		client.url = "http://afakt"
+	}
+
+	if config.TLS != nil {
+		address, err := url.Parse(config.Address)
+		if err != nil || address.Host == "" || address.User != nil {
+			return nil, fmt.Errorf("new client: %w", ErrConfig)
+		}
+
+		client.origin = address.Host
 	}
 
 	client.through = transport(config.Socket, config.CheckPeer, config.TLS)
@@ -271,6 +286,19 @@ func (c *Client) URL() string { return c.url }
 // caller must close. Use the generated method without a WithResponse suffix
 // for a stream. Other answers are buffered.
 func (c *Client) Do(request *http.Request) (*http.Response, error) {
+	if request == nil || request.URL == nil {
+		return nil, errNoRequest
+	}
+
+	if c.origin != "" && (request.URL.Scheme != "https" || request.URL.Host != c.origin ||
+		request.Host != "" && request.Host != c.origin || request.URL.User != nil) {
+		return nil, fmt.Errorf("%w: %w", ErrUnreachable, errOtherServer)
+	}
+
+	return c.send(request)
+}
+
+func (c *Client) send(request *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(request.Context())
 	request = request.WithContext(ctx)
 	c.name(request)
