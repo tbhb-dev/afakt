@@ -289,8 +289,8 @@ x-afakt-rules:
     reason: A person with a broken configuration can still read both.
     verification:
       - method: test
-        program: //test/e2e/afakt:afakt_test
-        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` and `afakt-worker` print their text and succeed.
+        program: //test/e2e/afakt-next:afakt-next_test
+        shows: With a broken file in `AFAKT_NEXT_CONFIG`, `afakt-next --version`, `afakt-next config --help`, and `--version` and `--help` of `afakt-server-next` and `afakt-worker-next` print their text and succeed.
       - method: inspection
         shows: The `version` command and the help of every other command print their text without a call of the loader.
   configuration-035:

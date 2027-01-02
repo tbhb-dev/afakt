@@ -105,7 +105,7 @@ x-afakt-rules:
     reason: A reviewer can compare the command with the expected result without a search for it.
     verification:
       - method: inspection
-        shows: For each documented failure of a changed command, the pull request has the path of the file with the expected result, such as `test/e2e/afakt/testdata/errors.txt`.
+        shows: For each documented failure of a changed command, the pull request has the path of the file with the expected result, such as `test/e2e/afakt-next/testdata/errors.txt`.
 x-afakt-exceptions:
   - "`errors-and-exit-codes-005`: OpenTelemetry records keep the standard attribute name `process.exit.code`, and a systemd property keeps `EXIT_CODE`. Their names belong to an external specification."
 x-afakt-relations:

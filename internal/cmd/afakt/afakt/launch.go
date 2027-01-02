@@ -30,7 +30,7 @@ func launch(name string) service.Handler {
 	}
 }
 
-//coverage:ignore TestScripts in test/e2e/afakt runs it in a child process.
+//coverage:ignore This replaces the calling process on Unix.
 func become(cmd *cobra.Command, path string, args []string) error {
 	// Where the program runs beside this one, an interrupt reaches both. So the
 	// command's context must not end it.
