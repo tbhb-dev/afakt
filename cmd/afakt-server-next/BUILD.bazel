@@ -78,6 +78,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
         "//internal/httpapi/agents",
+        "//internal/httpapi/auth",
         "//internal/httpapi/models",
         "//internal/httpapi/secrets",
         "//internal/httpapi/system",
@@ -140,8 +141,12 @@ go_library(
 go_test(
     name = "afakt-server-next_test",
     size = "large",
+    # Allow 900 s in Bazel until tbhb-dev/afakt#3564 shortens the test timers.
+    timeout = "eternal",
     srcs = [
+        "agentheader_test.go",
         "agents_test.go",
+        "auth_test.go",
         "events_test.go",
         "main_test.go",
         "modules_test.go",
@@ -179,9 +184,11 @@ go_test(
         # many at once, such as one for each core of a large machine, requests can
         # outlast the server's 5 s.
         "-test.parallel=4",
-        # The test binary fails by itself before Bazel's 300 s, while it still has
-        # time to write where each of its goroutines is.
-        "-test.timeout=270s",
+        # Let Go print its goroutine stacks before Bazel or the 25-minute Windows
+        # watchdog stops the test. Windows shards have started over 12 minutes into
+        # the job. tbhb-dev/afakt#3564 removes the Bazel timeout override and
+        # restores Go's 270 s deadline.
+        "-test.timeout=600s",
     ],
     data = [
         ":afakt-server-next_pure",
@@ -195,16 +202,19 @@ go_test(
         "AF_NEXT_TEST_BIN": "$(rootpath //cmd/af-next)",
     },
     rundir = ".",
-    # In one process, the tests take longer than the limit above on CI's Windows
-    # runner. Each shard has the limit to itself. The shards run at once on one runner
+    # In one process, the tests exceeded 270 s on CI's Windows runner. Each shard
+    # has its own deadline. The shards run at once on one runner
     # with 4 cores, and the tests mostly wait, so this number times -test.parallel
     # makes 8 servers at once there. Too many can push a request past the server's 5 s.
     shard_count = 2,
     deps = [
         "//api",
         "//internal/httpapi/admin",
+        "//internal/modules/audit/afaktserver",
+        "//internal/modules/audit/audittest",
         "//internal/modules/github",
         "//internal/modules/identity",
+        "//internal/modules/identity/afaktserver",
         "//internal/modules/models/afaktserver",
         "//internal/modules/projects",
         "//internal/modules/secrets",
@@ -213,6 +223,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktserver",
         "//internal/modules/workloads/workloadstest",
+        "//internal/platform/agentheader",
         "//internal/platform/cli",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
@@ -226,6 +237,7 @@ go_test(
         "//internal/platform/osdrivers/shortfolder/shortfoldertest",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/osdrivers/webapp/webapptest",
+        "//internal/platform/ownership",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
         "//internal/platform/temporalserver",
@@ -236,6 +248,7 @@ go_test(
         "//sdk/go",
         "//sdk/go/admin",
         "//sdk/go/agents",
+        "//sdk/go/auth",
         "//sdk/go/common",
         "//sdk/go/models",
         "//sdk/go/secrets",

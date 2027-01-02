@@ -6,6 +6,7 @@ package storetest
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -307,13 +308,18 @@ func checkIdentities(t *testing.T, env world) {
 	must(t, env.log.Write(t.Context(), reissued))
 	env.left(t, 0, join, issued, refused, reissued)
 
-	var ended audit.Record
+	var created, ended audit.Record
 
+	created.Action = audit.Action{Name: "auth-tokens.create", Kind: audit.Change}
+	created.AFTokenID, created.Actor = newID("af_token"), "uid:501"
+	created.ExpiresAt = time.Date(2027, 1, 2, 12, 5, 0, 0, time.UTC)
 	ended.Action = audit.Action{Name: "auth.delete", Kind: audit.After}
 	ended.AFID, ended.Computer = "0b6f0a57-6a2d-5c4e-9d3b-1f2a3c4d5e6a", "2-studio.local"
 
-	must(t, env.log.Write(t.Context(), ended))
-	env.left(t, 0, join, issued, refused, reissued, ended)
+	must(t, inTx(t, env.caller, func(ctx context.Context) error {
+		return errors.Join(env.log.Write(ctx, created), env.log.Write(ctx, ended))
+	}))
+	env.left(t, 0, join, issued, refused, reissued, created, ended)
 
 	// The record of a change itself still needs its transaction.
 	if env.log.Write(t.Context(), joined()) == nil {
@@ -335,6 +341,7 @@ func checkIdentityValues(t *testing.T, env world) {
 			return &r.WorkloadInstanceID
 		},
 		"jti":        func(r *audit.Record) *string { return &r.TokenJTI },
+		"af token":   func(r *audit.Record) *string { return &r.AFTokenID },
 		"af sign-in": func(r *audit.Record) *string { return &r.AFID },
 		"computer":   func(r *audit.Record) *string { return &r.Computer },
 		"rule":       func(r *audit.Record) *string { return &r.Rule },

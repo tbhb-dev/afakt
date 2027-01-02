@@ -35,9 +35,10 @@ func TestAgentHeader(t *testing.T) {
 	t.Parallel()
 
 	agent := agentdetect.Agent{
-		Harness: "codex:0.180.0", Session: "s", Subagent: "t", Effort: "high", Surface: "cli",
+		Harness: "codex:0.180.0", Session: "s", Subagent: "t", Model: "openai:m",
+		Effort: "high", Surface: "cli",
 	}
-	want := "harness=codex:0.180.0;session=s;subagent=t;effort=high;surface=cli"
+	want := "harness=codex:0.180.0;session=s;subagent=t;model=openai:m;effort=high;surface=cli"
 
 	if got := agentHeader(noVariables, found(agent, true)); got != want {
 		t.Errorf("the header is %q, want %q", got, want)

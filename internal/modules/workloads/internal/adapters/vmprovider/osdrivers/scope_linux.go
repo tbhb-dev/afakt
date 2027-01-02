@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // probeLimit is how long the user manager has to make a scope for nothing.
@@ -39,7 +41,12 @@ func LeaveService(ctx context.Context, command *exec.Cmd, unit string) error {
 
 	output, err := probe.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("no systemd user manager: %w: %s", err, bytes.TrimSpace(output))
+		return fmt.Errorf(
+			"%w: no systemd user manager: %w: %s",
+			workloads.ErrNoScope,
+			err,
+			bytes.TrimSpace(output),
+		)
 	}
 
 	command.Args = slices.Concat(probe.Args[:len(probe.Args)-2], // Without what the probe ran.

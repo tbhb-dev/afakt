@@ -346,6 +346,16 @@ exports_files([
     "third_party/zig-downloader.cfg",
 ])
 
+# The harnesses' skills, for the test that checks them.
+filegroup(
+    name = "skills",
+    srcs = glob([
+        ".agents/skills/**",
+        ".claude/skills/**",
+    ]),
+    visibility = ["//internal/modules/knowledge/af:__pkg__"],
+)
+
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(
     [

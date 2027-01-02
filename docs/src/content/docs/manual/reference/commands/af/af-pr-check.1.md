@@ -36,7 +36,7 @@ af pr check [--base REF] [--hook] [--json | --plain | --format FORMAT]
 
 Runs checks that CI also runs, on the change since the branch diverged from a base. A failed check doesn't stop the ones after it. Install `git`, `bash`, and `bazelisk`, and keep them on `PATH`.
 
-Run it at the root of the repository. From any other folder of the repository, use `bazelisk run //cmd/af -- pr check`.
+Run it at the root of the repository. From any other folder of the repository, use `bazelisk run //cmd/af-next -- pr check`.
 
 Only commits count toward the size. Other checks read the files on disk, and they find changed Go files only among the files that Git tracks. Before you rely on the result, add new files to Git and commit your work.
 
@@ -139,7 +139,7 @@ One object with `schema_version` (`v1`), `base`, `passed`, and `checks`. The `ba
 Check a branch before opening a pull request.
 
 ```sh
-bazelisk run //cmd/af -- pr check
+bazelisk run //cmd/af-next -- pr check
 ```
 
 A change that's within every limit reports each check, with the reports of the size and coverage checks.
@@ -151,7 +151,7 @@ raw  160 of 1500 lines
 PASS tests
 PASS coverage
 coverage 40 of 44 lines (90%)
-uncovered internal/prsize/prsize.go:40-43
+uncovered internal/modules/forge/internal/prsize/prsize.go:40-43
 PASS Go formatting
 PASS linters and formatting
 PASS linter exceptions
@@ -171,5 +171,5 @@ error: bazelisk: exit status 3
 Check a branch that's stacked on another one, without the slow linters.
 
 ```sh
-bazelisk run //cmd/af -- pr check --base agent/lower-branch --hook
+bazelisk run //cmd/af-next -- pr check --base agent/lower-branch --hook
 ```

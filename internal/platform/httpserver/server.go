@@ -101,8 +101,8 @@ type Options struct {
 	// Requests counts the running requests. Nil means a count of the server's own.
 	Requests *Requests //exhaustruct:optional
 
-	// Record records each request in a span. Nil sends no span anywhere. Either way, each
-	// request has a trace ID and a log line.
+	// Record records each request in a span and the histogram of durations. Nil sends
+	// neither anywhere. Either way, each request has a trace ID and a log line.
 	Record *telemetry.HTTP //exhaustruct:optional
 	// Frequent has the routes that repeat every few seconds. Their log lines are at debug
 	// while nothing is wrong with the request.
@@ -112,6 +112,11 @@ type Options struct {
 	HTTP2 *http.HTTP2Config //exhaustruct:optional
 	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
 	UnencryptedHTTP2 bool //exhaustruct:optional
+
+	// LogAgent, for a listener that people's commands use, writes one log line for each
+	// request whose Afakt-Agent header says which agent sends it. The header is a claim,
+	// and changes nothing about what the request may do.
+	LogAgent bool //exhaustruct:optional
 
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
@@ -153,7 +158,7 @@ func New(log *slog.Logger, mux *http.ServeMux, opts Options) *Server {
 	}
 
 	if opts.Record == nil {
-		opts.Record = telemetry.NewHTTP(nil)
+		opts.Record = telemetry.NewHTTP(nil, nil)
 	}
 
 	requests := opts.Requests
@@ -349,11 +354,8 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	response.Header().Set("Cache-Control", "no-store")
 	response.Header().Set(telemetry.TraceHeader, telemetry.TraceID(ctx))
 
-	if slices.Contains(s.opts.Streams, pattern) {
-		response.streamed = record.Answered
-	}
-
-	defer s.ended(ctx, record, response, pattern) // After recovered has answered.
+	// End the record after recovered has answered.
+	defer s.ended(ctx, record, response, pattern, s.claimedBy(request))
 	defer s.recovered(response, request)
 
 	leave, ok := s.gate.enter()
@@ -533,7 +535,7 @@ func (s *Server) recovered(response *answer, request *http.Request) {
 	// A handler that panics with it wants net/http to drop the connection.
 	err, ok := value.(error)
 	if ok && errors.Is(err, http.ErrAbortHandler) {
-		response.cut = true
+		response.cut, response.code = true, telemetry.Aborted
 
 		panic(http.ErrAbortHandler)
 	}

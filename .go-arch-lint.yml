@@ -63,10 +63,6 @@ components:
   af_kb_export: {in: internal/cmd/af/kb/export}
   af_kb_generate_id: {in: internal/cmd/af/kb/generate-id}
   af_kb_query: {in: internal/cmd/af/kb/query}
-  af_pr: {in: internal/cmd/af/pr}
-  af_pr_check: {in: internal/cmd/af/pr/check}
-  af_pr_size: {in: internal/cmd/af/pr/size}
-  af_pr_coverage: {in: internal/cmd/af/pr/coverage}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
@@ -185,7 +181,6 @@ components:
   config: {in: internal/config}
   apigen: {in: internal/apigen}
   lintpackages: {in: internal/lintpackages}
-  prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
   supervisor_boottest: {in: internal/adapter/supervisor/boottest}
@@ -212,7 +207,6 @@ components:
   out_nats: {in: internal/adapter/outbound/nats}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_kbcue: {in: internal/adapter/outbound/kbcue}
-  out_devtool: {in: internal/adapter/outbound/devtool}
   out_shellguard: {in: internal/adapter/outbound/shellguard}
   out_gitbundle: {in: internal/adapter/outbound/gitbundle}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot}
@@ -324,7 +318,6 @@ components:
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
-  boot_pr: {in: internal/bootstrap/pr}
   boot_server: {in: internal/bootstrap/server}
   boot_afaktup: {in: internal/bootstrap/afaktup}
   boot_releasesigner: {in: internal/bootstrap/releasesigner}
@@ -383,7 +376,6 @@ vendors:
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   shell_syntax: {in: mvdan.cc/sh/v3/syntax}
-  scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   modfile: {in: golang.org/x/mod/modfile}
   semver: {in: golang.org/x/mod/semver}
@@ -429,9 +421,9 @@ deps:
   release_root_factory: {mayDependOn: [release_root_factory]}
   release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
-  af: {mayDependOn: [af, af_factory, af_root, boot_agent, boot_kb, boot_pr, cmdutil, s_idbytes]}
+  af: {mayDependOn: [af, af_factory, af_root, boot_agent, boot_kb, cmdutil, s_idbytes]}
   af_root:
-    mayDependOn: [af_factory, af_agent, af_kb, af_pr, af_version, domain_kblint, domain_kblint_rules, cmdutil, af_root,
+    mayDependOn: [af_factory, af_agent, af_kb, af_version, domain_kblint, domain_kblint_rules, cmdutil, af_root,
                   cmdutiltest]
     canUse: [cobra]
   af_factory: {mayDependOn: [af_factory, domain_kb, domain_kblint, domain_kbquery]}
@@ -448,16 +440,10 @@ deps:
     mayDependOn: [af_factory, af_kb_generate_id, cmdutil, domain_typeid, s_testkit]
     canUse: [cobra, rapid]
   af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kbquery], canUse: [cobra]}
-  af_pr:
-    mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
-    canUse: [cobra]
-  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil, prsize], canUse: [cobra]}
-  af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
-  af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
+  afakt_e2e: {mayDependOn: [driver_process, s_testkit]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   chart_e2e: {mayDependOn: [s_testkit], canUse: [testscript, yaml]}
@@ -517,7 +503,6 @@ deps:
   config: {mayDependOn: [domain_worker, domain_workload, config, drv_folders], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go, rapid, yaml]}
   lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
-  prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor:
@@ -593,7 +578,6 @@ deps:
   out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
-  out_devtool: {mayDependOn: [out_devtool]}
   out_shellguard: {mayDependOn: [domain_agent, out_shellguard], canUse: [shell_syntax]}
   out_gitbundle:
     mayDependOn: [app_workload, domain_workload, driver_process,
@@ -874,7 +858,6 @@ deps:
 
   boot_kb: {mayDependOn: [app_kb, out_gitsnapshot, out_kbmarkdown, out_kbcue]}
   boot_agent: {mayDependOn: [out_shellguard]}
-  boot_pr: {mayDependOn: [out_devtool]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.

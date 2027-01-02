@@ -111,7 +111,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	// Last, so that the collector gets the records of the whole stop.
 	defer providers.Stop(ctx, telemetryStopLimit)
 
-	err = serve(ctx, log, cfg, proc.Version, mods)
+	err = serve(ctx, log, cfg, proc.Version, providers, mods)
 
 	return cli.Exit(err, proc.Stderr, mode)
 }
@@ -121,6 +121,7 @@ func serve(
 	log *slog.Logger,
 	cfg serverConfig,
 	version string,
+	providers *telemetry.Providers,
 	mods moduleSet,
 ) error {
 	// Before anything opens, so that a refused address of the web UI stops the start here.
@@ -134,10 +135,12 @@ func serve(
 		return err
 	}
 
-	prog, err := build(log, cfg, version, conn, mods)
+	prog, err := build(log, cfg, version, providers, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
+
+	prog.record = providers.Requests()
 
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
@@ -247,10 +250,12 @@ func startListeners(
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
 			Runtime:       cfg.dataDir,
+			LogAgent:      true, // The commands of people call this listener only.
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
+			Record:        prog.record, Frequent: []string{"GET /api/v1/system/health"},
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),
@@ -258,11 +263,13 @@ func startListeners(
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
 			Streams:          prog.linkStreams,
+			Record:           prog.record,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
+			Record:     prog.record, Frequent: []string{"GET /healthz", "GET /readyz"},
 		}),
 		web: webUI, worker: nil, workload: nil,
 	}
@@ -278,11 +285,13 @@ func startListeners(
 // server has them.
 func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	if prog.workerAPI != nil {
-		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener), prog.record)
 	}
 
 	if prog.workloadAPI != nil {
-		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener))
+		srv.workload = prog.workloadAPI.listener(
+			log.With("listener", workloadAPIListener), prog.record,
+		)
 	}
 }
 

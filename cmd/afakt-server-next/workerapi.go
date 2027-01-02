@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // The worker API and the workload API: the authority, the worker API's routes and
-// the ones for worker tokens, and what they call of the modules.
+// the ones for worker tokens and for the sign-ins of af, and what they call of the
+// modules.
 
 package main
 
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"time"
 
+	authapi "go.tbhb.dev/afakt/internal/httpapi/auth"
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
@@ -28,6 +30,7 @@ import (
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -43,9 +46,14 @@ const (
 	workloadAPIIdle = 2 * time.Minute
 )
 
-var errNoWorkerLock = errors.New(
-	"the worker API needs the lock on the database: " +
-		"unset server.worker_api_origin and server.workload_api_origin",
+var (
+	errNoWorkerLock = errors.New(
+		"the worker API needs the lock on the database: " +
+			"unset server.worker_api_origin and server.workload_api_origin",
+	)
+	errNoAFLock = errors.New(
+		"the sign-in of af needs the lock on the database: unset server.af_api_origin",
+	)
 )
 
 // remoteAPI is what the server opens at an address of its own, over TLS: the worker
@@ -62,13 +70,15 @@ type remoteAPI struct {
 	// uncounted those of them that don't delay the end.
 	streams   []string //exhaustruct:optional
 	uncounted []string //exhaustruct:optional
+	// frequent are the routes that a worker polls.
+	frequent []string //exhaustruct:optional
 	// idle is how long a connection stays without a request, or zero for the
 	// server's own limit.
 	idle time.Duration //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
-func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
+func (r *remoteAPI) listener(log *slog.Logger, record *telemetry.HTTP) *httpserver.Server {
 	return httpserver.New(log, r.mux, httpserver.Options{
 		Addresses:   r.addresses,
 		PortAdvice:  "choose another with --" + r.portFlag,
@@ -78,14 +88,17 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		BodyLimits:  r.limits,
 		Streams:     r.streams,
 		Uncounted:   r.uncounted,
+		Record:      record,
+		Frequent:    r.frequent,
 		IdleTimeout: r.idle,
 	})
 }
 
-// registerWorkerAPI adds the routes for worker tokens to the API socket, and with the
-// two origins, builds the worker API and the workload API, and has the authority start
-// before any listener. Without them, the server never starts the authority, and reads
-// or writes no key.
+// registerWorkerAPI adds the routes for worker tokens and for the sign-ins of af to the
+// API socket, and with the two origins of the worker API and the workload API, builds
+// those. With them, or with the origin of the af API, the authority starts before any
+// listener. Without all three, the server never starts the authority, and reads or
+// writes no key.
 func registerWorkerAPI(
 	deps moduleDeps,
 	keys secrets.ServerKeys,
@@ -96,13 +109,11 @@ func registerWorkerAPI(
 	hooks *moduleHooks,
 ) error {
 	open := deps.server.WorkerAPIOrigin != ""
+	signsAF := deps.server.AFAPIOrigin != ""
 
 	if !deps.hold.Sole {
-		if open {
-			return errNoWorkerLock
-		}
-
-		return nil // Without the lock on its database, a server has no workers.
+		// Without the lock on its database, a server has no workers and no sign-ins.
+		return withoutLock(deps.server)
 	}
 
 	identityMod, identities, err := buildIdentityModule(deps, keys, auditLog)
@@ -112,17 +123,24 @@ func registerWorkerAPI(
 
 	trust := authority{issuer: identityMod.Issuer()}
 
-	err = registerTokenRoutes(deps, records.Joins(), trust)
-	if err != nil || !open {
+	err = errors.Join(
+		registerTokenRoutes(deps, records.Joins(), trust),
+		registerAuthRoutes(deps, identityMod.SignIns(identities), trust),
+	)
+	if err != nil || !open && !signsAF {
 		return err
 	}
 
 	hooks.starts = append(hooks.starts, moduleStarter{
 		start: func(ctx context.Context) error {
-			return startFailure(identityMod.Start(ctx))
+			return startFailure(identityMod.Start(ctx), deps.server)
 		},
 		stop: nil,
 	})
+
+	if !open {
+		return nil
+	}
 
 	hooks.workerAPI, err = newWorkerAPI(deps, records, identities, workers, trust)
 	if err != nil {
@@ -159,8 +177,22 @@ func buildIdentityModule(
 	return identityMod, identities, nil
 }
 
-// startFailure says what helps when the authority can't start.
-func startFailure(err error) error {
+// withoutLock says which setting a server without the lock on its database can't start
+// with, or nil.
+func withoutLock(server serverSettings) error {
+	switch {
+	case server.WorkerAPIOrigin != "":
+		return errNoWorkerLock
+	case server.AFAPIOrigin != "":
+		return errNoAFLock
+	default:
+		return nil
+	}
+}
+
+// startFailure says what helps when the authority can't start, with the settings that
+// have it start.
+func startFailure(err error, server serverSettings) error {
 	var advice string
 
 	switch {
@@ -178,10 +210,20 @@ func startFailure(err error) error {
 		advice = "check the server's secret store"
 	}
 
-	return fmt.Errorf("start the authority for the worker API (server.worker_api_origin): "+
-		"%w; %s, or unset server.worker_api_origin and server.workload_api_origin "+
-		"to start without the worker API and the workload API",
-		err, advice)
+	use := "the worker API (server.worker_api_origin)"
+	unset := "server.worker_api_origin and server.workload_api_origin " +
+		"to start without the worker API and the workload API"
+
+	switch {
+	case server.WorkerAPIOrigin == "":
+		use = "af (server.af_api_origin)"
+		unset = "server.af_api_origin to start without the sign-in of af"
+	case server.AFAPIOrigin != "":
+		unset = "server.worker_api_origin, server.workload_api_origin and " +
+			"server.af_api_origin to start without the authority"
+	}
+
+	return fmt.Errorf("start the authority for %s: %w; %s, or unset %s", use, err, advice, unset)
 }
 
 func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) error {
@@ -195,6 +237,26 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 	})
 	if err != nil {
 		return fmt.Errorf("build worker token routes: %w", err)
+	}
+
+	handler.RegisterHTTP(deps.apiMux)
+
+	return nil
+}
+
+// registerAuthRoutes adds the routes of the sign-ins of af to the API socket, and to
+// no other mux.
+func registerAuthRoutes(deps moduleDeps, signIns authapi.SignIns, trust authority) error {
+	var paste func(secrets.Bytes, []byte) (string, error)
+	if origin := deps.server.AFAPIOrigin; origin != "" {
+		paste = trust.paste(identity.AFJoinPrefix, origin)
+	}
+
+	handler, err := authapi.New(authapi.Deps{
+		Log: deps.log.With("api", "auth"), SignIns: signIns, Authority: trust, Paste: paste,
+	})
+	if err != nil {
+		return fmt.Errorf("build auth routes: %w", err)
 	}
 
 	handler.RegisterHTTP(deps.apiMux)
@@ -248,6 +310,7 @@ func newWorkerAPI(
 		limits:    workerapi.Limits(),
 		streams:   []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
 		uncounted: []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
+		frequent:  []string{workerapi.ReportRoute},
 	}, nil
 }
 
