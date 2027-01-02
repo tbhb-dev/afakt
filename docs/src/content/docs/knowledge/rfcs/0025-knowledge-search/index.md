@@ -30,13 +30,13 @@ Reviews cited 189 pages that assembly missed across a replay of 71 merged pull r
 | 10 | 40 | 710 |
 | 20 | 57 | 1,420 |
 
-Some results drew no citations. At ten results, following more links alongside search found 43 pages. Search alone found 40. The estimated gain ranged from 4 fewer to 11 more, and the effect on finished work remains open.
+Five results per change added 355 pages and recovered 29 that assembly missed. At ten per change, reviews cited none of 629 of the 710 added pages. Following more links alongside ten search results recovered 43 missed pages, compared with 40 from search alone. The estimated gain ranged from 4 fewer to 11 more. The effect on finished work remains open.
 
 ## Proposal
 
-**Proposed.** `af kb assemble` switches its default from the committed files at `HEAD` to the worktree, including uncommitted edits. It puts binding items and linked pages first, then adds up to five new pages with citations. The caller can raise that limit. The default answer limit is 16,384 bytes of UTF-8 text.
+**Proposed.** `af kb assemble` switches its default from `HEAD` to the worktree, including uncommitted edits. It keeps every binding and linked item and adds up to five pages. Each match shows its title, path, type, and heading or line range, with a passage of up to 500 bytes. If a caller sets a limit on the whole answer, assembly drops search passages first, then search results, then linked items. If binding items alone exceed the limit, assembly reports it and returns them all.
 
-**Proposed.** Search the task text supplied by the caller. The program that writes the brief passes the issue text. Without task text, search uses the titles of the starting pages and the names of changed files. The replay didn't test that fallback.
+**Proposed.** Search the task text supplied by the caller. The brief writer passes the issue text. Without task text, search uses the titles of the starting pages and names of changed files. With neither source of words, assembly says it searched nothing. The replay used task text only.
 
 **Proposed.** Add ranked text search to `af kb query` and introduce `af kb grep` for exact terms or patterns. Each ranked search brings its local text index up to date before answering. If the refresh fails, use grep and say why. Local text search works offline. Save the answer with its sources and omissions.
 
@@ -46,10 +46,11 @@ Some results drew no citations. At ten results, following more links alongside s
 
 | Choice | Recommendation | Alternative | Strongest reason against the recommendation |
 | --- | --- | --- | --- |
-| Results | Keep following today's links and add up to five pages. | Add up to ten. | At ten, the replay found 11 more missed pages. |
-| Freshness | Refresh the local text index on each search. | Require a prepared index. | The command takes on the cost of refreshing the index. |
-| Saved answer | Keep the answer and its sources. | Keep the inputs too. | The saved answer alone can't reproduce a search of earlier uncommitted files. |
+| Results | Keep today's linked items and add up to five pages. | Add no search results, or add up to ten. | Reviews cited none of 629 of the 710 pages added at ten per change. Ten did recover 11 more missed pages than five. |
+| Default files | Search the worktree. | Keep `HEAD` as the default. | The same command can give a different answer a minute later. `--at` still pins a commit. |
+| Freshness | Refresh the worktree's private index on each search. | Require a prepared index. | The first search indexes every page. The cost at today's page count is unmeasured, and the build reports its elapsed time. |
+| Saved answer | Keep the answer and its manifest. | Also keep a copy of the files searched. | Repeating a search of earlier uncommitted files requires their original contents. |
 
-**Proposed.** Adopt the [search behavior](retrieval.md). The replay cases also served to choose five, so the comparison in RFC 0039, *Knowledge base evaluations*, can change that limit.
+**Proposed.** Adopt the [search behavior](retrieval.md). RFC 0039, *Knowledge base evaluations*, compares rankings from the base and candidate revisions. The replay cases also served to choose five.
 
-Local text search and `af kb grep` can go out before either follow-up. Search becomes the default in briefs once RFC 0039's check is on `main`. RFC 0040, *Shared knowledge base index*, adds the central index, `af kb index`, and `af kb watch`.
+Local text search and `af kb grep` can go out first. Search becomes the default in briefs once RFC 0039's check has cases for text search on `main`. RFC 0040, *Shared knowledge base index*, adds notices about newer pages on `main` to the answer. How to combine results by meaning with text results needs a later proposal, once RFC 0040's vectors exist.

@@ -22,28 +22,28 @@ sidebar: {label: Results, order: 1}
 
 Use repository-relative paths with `/` in results and accept native separators on input. Preserve Git's path spelling and case. Match and quote text the same way with CRLF or LF, and cite one-based line ranges in the selected file. Blob IDs identify the original bytes. An edit after file selection belongs to the next answer.
 
-Each `af kb assemble` or text query refreshes its local index against the selected files, including additions, renames, and deletions, before searching. Replace obsolete index data when the format changes. A field-only `af kb query` keeps path order. A query with text applies field filters before ranking.
+Each worktree has its own text index in the user's private cache. Its first search builds the index from all eligible pages and reports the elapsed time. That build is unmeasured at today's page count. Later searches read only changed pages and remove deleted entries before answering. Replace obsolete index data when the format changes. A field-only `af kb query` keeps path order. A query with text applies field filters before ranking.
 
 ## Assembly and ranking
 
-**Proposed.** Follow today's recorded links from the paths and IDs the task names. Give binding items first, then other linked items. Cite the starting point or prior item and the relation and direction that led to each. Report missing coverage and broken targets. Formal relations come from `x-afakt-relations`.
+**Proposed.** Follow today's recorded links from the paths and IDs the task names. Return all binding items first, then all other linked items. Cite the starting point or prior item and the relation and direction that led to each. Report missing coverage and broken targets. Formal relations come from `x-afakt-relations`.
 
-Rank titles, descriptions, headings, and prose with local full-text search. Remove duplicates by permanent ID, or by path for pages without an ID. Skip pages already in the answer and add up to five matches, highest rank first. Break ties by permanent ID, then path. Show the rank, heading or line range, and page type, including Requirement or Rules. A match alone gives a page no binding force.
+Use the caller's task text, or the titles of the starting pages and the names of files added, edited, deleted, or renamed since `HEAD` in the selected worktree. This includes new files allowed by the ignore rules. If there are no search words, say that assembly searched nothing.
 
-RFC 0039 compares text, semantic and combined rankings, the effect of recorded links on retrieval, and ways of showing connections.
+Rank titles, descriptions, headings, and prose with local full-text search. Remove duplicates by permanent ID, or by path for pages without an ID. Skip pages already in the answer and add up to five matches, highest rank first. Break ties by permanent ID, then path. Show each match's title, path, page type and heading or line range, and quote up to 500 bytes of UTF-8 text. Cite the permanent ID when present and the selected commit or changed file's blob ID. A match alone gives a page no binding force.
 
-Cite each excerpt with its permanent ID when present, path, and selected commit or changed file's blob ID. Apply the answer limit after removing duplicates. Drop the lowest search hits first, then linked items. If binding excerpts still exceed the limit, keep their IDs and titles and report the missing excerpts. If even those references exceed the limit, report a budget failure with the binding references.
+If the caller sets a limit on the whole answer, drop search passages from lowest rank up, then search results in the same order, then linked items. Record omissions. If binding items alone exceed the limit, say so and return them in full.
 
 ## Fallback
 
-**Proposed.** Offline, local text search gives the answer. Later, when search uses embeddings, report incomplete coverage. Use text alone if the service or query vector is unavailable or the model revision differs, and give the reason. Report server reachability separately.
+**Proposed.** Local text search works offline.
 
-When the command can't refresh the local index, label the grep fallback and give its cause. Scan the same files with the same filters for literal terms. Order pages by number of distinct terms matched, highest first, then by path. Assembly keeps its binding and linked items first and adds up to five new pages in that order, subject to the caller's limits. The new `af kb grep` command scans without an index and gives path, line, and match for a literal term or pattern.
+When the command can't refresh the local index, label the grep fallback and give its cause. Use the search terms from the text engine's tokenizer as literals and scan the same files with the same filters. Order pages by number of distinct terms matched, highest first, then by path. Apply the same result and passage limits. The new `af kb grep` command scans without an index and gives path, line, and match for a literal term or pattern.
 
 ## Saved answer
 
-**Proposed.** The manifest stores the ordered answer and its excerpts, where each item came from, omissions and their reasons, the base commit, changed files' blob IDs, and the versions of `af` and the text engine. Record deletions and any fallback. Test that local text search at the same commit, with the same task text, starting points, limits and versions, gives the same answer. For searches of uncommitted changes, save the answer alone.
+**Proposed.** The manifest records the task text, starting points, limits, base commit, changed files' blob IDs, deletions, and the versions of `af` and the text engine. It includes the ordered answer, excerpts, sources, omissions and any fallback with their reasons. Test that a search of a pinned commit using the recorded inputs and versions gives the same answer. Save no separate copy of the uncommitted files used for the search.
 
-`af` saves the local index and answer in the user's private cache. After 14 days it deletes answers that contain uncommitted text. It sends those answers neither to the server nor to shared logs. Mark found passages as quoted source material in both the displayed answer and the manifest. Briefs must treat them as data, with no instruction authority.
+The private index can hold uncommitted text. Every `af kb assemble` or `af kb query` run removes indexes for vanished worktrees and saved answers after 14 days. The index and saved answers stay out of server storage and shared logs. Mark found passages as quoted source material in the answer and manifest. Briefs treat them as data with no instruction authority.
 
 After approval, document search behavior in the architecture, command reference, and knowledge management process.
