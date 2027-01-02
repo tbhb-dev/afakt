@@ -7,6 +7,9 @@ package workloadapitest
 
 import (
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"log/slog"
 	"net"
@@ -17,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 // Domain is the trust domain of the stand-ins.
@@ -24,6 +28,62 @@ const Domain = "prod.example.com"
 
 // Token is the made-up token that [Serve] gives a supervisor.
 const Token = "made-up.supervisor.token"
+
+// Signing serves the route of a server that signs a certificate of the workload with
+// this ID for the key of a certificate request. It has no credentials for it.
+func Signing(tb testing.TB, workloadID string) handover.Access {
+	tb.Helper()
+
+	authority := spiffetest.NewAuthority(tb, Domain)
+	named := "spiffe://" + Domain + "/workload/" + workloadID
+
+	sign := func(writer http.ResponseWriter, request *http.Request) {
+		var (
+			asked workload.TokenRequest
+			key   any
+		)
+
+		if request.Method == http.MethodGet {
+			_, err := writer.Write([]byte(`{"credentials":[]}`))
+			if err != nil {
+				tb.Error(err)
+			}
+
+			return
+		}
+
+		err := json.NewDecoder(request.Body).Decode(&asked)
+
+		if err != nil || asked.CertificateRequest == nil {
+			writer.WriteHeader(http.StatusBadRequest)
+
+			return
+		}
+
+		block, _ := pem.Decode([]byte(string(*asked.CertificateRequest)))
+		if block != nil {
+			parsed, errParse := x509.ParseCertificateRequest(block.Bytes)
+			if errParse == nil {
+				key = parsed.PublicKey
+			}
+		}
+
+		signed := authority.IssueFor(tb, key, []string{named})
+		block = &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: signed.Raw}
+
+		err = json.NewEncoder(writer).Encode(workload.TokenAnswer{
+			Certificate: new(string(pem.EncodeToMemory(block))), Tokens: nil, TrustBundle: nil,
+		})
+		if err != nil {
+			tb.Error(err)
+		}
+	}
+	// For its listener alone, on a port of loopback that the system picks.
+	listener := httptest.NewUnstartedServer(nil).Listener
+
+	return AccessTo(tb, authority,
+		Listen(tb, listener, authority.Server(tb), http.HandlerFunc(sign)))
+}
 
 // Serve serves handler until the test ends, as the workload API of a server. It returns
 // what a supervisor needs to reach it.

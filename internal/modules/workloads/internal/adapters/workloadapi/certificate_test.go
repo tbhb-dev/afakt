@@ -134,3 +134,35 @@ func quoted(certificate *tls.Certificate) string {
 
 	return `"` + strings.ReplaceAll(text, "\n", `\n`) + `"`
 }
+
+// The signing stand-in serves no credentials, refuses a token request without a
+// certificate request, and signs a certificate for its workload.
+func TestSigningStandIn(t *testing.T) {
+	t.Parallel()
+
+	access := workloadapitest.Signing(t, mine)
+
+	body, err := ask(t.Context(), t, access)
+	if err != nil || body != answered {
+		t.Fatalf("credentials: %q, %v", body, err)
+	}
+
+	got, err := obtain(t, access, mine)
+	if err != nil || len(got.Certificate) != 1 {
+		t.Fatalf("certificate: %v", err)
+	}
+
+	client, err := workloadapi.New(access, nil)
+	if err != nil || client == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer client.Close()
+
+	status, _, err := client.ModelToken(t.Context())
+	if status != http.StatusBadRequest || !errors.Is(err, workloadapi.ErrRefused) {
+		t.Fatalf("without a certificate request: %d, %v", status, err)
+	}
+}

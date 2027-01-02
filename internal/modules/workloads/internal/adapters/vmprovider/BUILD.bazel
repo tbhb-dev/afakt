@@ -107,6 +107,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/imagedisk",
         "//internal/modules/workloads/internal/adapters/vmimage",
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
+        "//internal/modules/workloads/internal/adapters/workloadapi/workloadapitest",
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",

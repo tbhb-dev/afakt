@@ -103,7 +103,7 @@ func actAsWorker(t *testing.T) {
 		provider.leave = nil
 	}
 
-	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
+	err := provider.RunInstance(ctx, instance, 1, free, signingAccess(t, instance.WorkloadID))
 	switch {
 	case forbidden && errors.Is(err, workloads.ErrNoBreakaway):
 		t.Log("not shown here: a workload survives its worker, as this job forbids breakaway")

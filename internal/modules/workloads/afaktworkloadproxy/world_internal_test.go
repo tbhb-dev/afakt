@@ -16,6 +16,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json/v2"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -39,11 +40,11 @@ import (
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -174,16 +175,16 @@ func (a *authority) pool() *x509.CertPool {
 func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 	t.Helper()
 
-	identity, boot, errBoot := bootfiles.New(workloadID)
+	// A server's authority signs the host's certificate, and the guest trusts that authority.
+	server := spiffetest.NewAuthority(t, "prod.example.com")
+	certificate := server.Workload(t, workloadID)
+	root := &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate.Raw}
 
-	host, errHost := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
+	host, errHost := guestcheck.Parse(pem.EncodeToMemory(root),
+		[]byte("spiffe://prod.example.com/workload/"+workloadID+"\n"))
+	key, errKey := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
 
-	err := errors.Join(errBoot, errHost)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	key, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
+	err := errors.Join(errHost, errKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +192,7 @@ func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 	return handover.Document{
 		WorkloadID:      workloadID,
 		LLMProfile:      "claude-code:main",
-		HostCertificate: identity.Certificate.Certificate[0],
+		HostCertificate: certificate.Certificate[0],
 		HostKey:         handover.NewKey(key),
 		Credentials: []handover.Credential{
 			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
