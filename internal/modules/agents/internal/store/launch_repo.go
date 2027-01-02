@@ -31,14 +31,16 @@ const (
 // quote the prompt.
 var errRecord = errors.New("a stored agent launch can't be read")
 
-// InsertLaunch records a launch that has no workload yet.
+// InsertLaunch records a launch of a task that has no workload yet, and makes it the
+// task's newest. It runs in the caller's transaction, and fails without one. A new task
+// comes after its first launch in that transaction, see [Store.InsertTask].
 func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) error {
 	key, keyErr := s.db.ID(launchPrefix, record.Launch.LaunchID)
 	project, projectErr := s.db.ID(projectPrefix, record.ProjectID)
-	agent, agentErr := s.db.ID(agentPrefix, record.AgentID)
+	task, taskErr := s.db.ID(agentPrefix, record.AgentID)
 	request, requestErr := json.Marshal(record.Launch)
 
-	err := errors.Join(keyErr, projectErr, agentErr)
+	err := errors.Join(keyErr, projectErr, taskErr)
 	if err != nil {
 		return fmt.Errorf("insert agent launch: %w", err)
 	}
@@ -47,13 +49,32 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 		return errRecord
 	}
 
-	return s.exec(ctx, "insert agent launch", `INSERT INTO agent_launches
-		(id, project_id, agent_id, request, created_at, state, traceparent) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		key, project, agent, string(request), s.db.TimeValue(record.CreatedAt), running,
+	transaction, err := s.db.Tx(ctx)
+	if err != nil {
+		return fmt.Errorf("insert agent launch: %w", err)
+	}
+
+	_, err = transaction.ExecContext(ctx, `INSERT INTO agent_launches
+		(id, project_id, agent_task_id, request, created_at, state, traceparent)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		key, project, task, string(request), s.db.TimeValue(record.CreatedAt), running,
 		database.Optional(record.TraceParent))
+	if err != nil {
+		return fmt.Errorf("insert agent launch: %w", err)
+	}
+
+	_, err = transaction.ExecContext(ctx, `UPDATE agent_tasks
+		SET newest_agent_launch_id=$1, updated_at=`+s.db.Now()+` WHERE id=$2 AND state<>$3`,
+		key, task, string(agents.TaskEnded))
+	if err != nil {
+		return fmt.Errorf("name the newest launch of an agent task: %w", err)
+	}
+
+	return nil
 }
 
-// LaunchForInstance reads only the two IDs of a launch bound to this exact instance.
+// LaunchForInstance reads only the two IDs of a launch bound to this exact instance. A
+// launch from before tasks has no task ID and isn't found.
 func (s Store) LaunchForInstance(
 	ctx context.Context, projectID, instanceID string,
 ) (agents.LaunchIdentity, error) {
@@ -72,10 +93,11 @@ func (s Store) LaunchForInstance(
 		return none, fmt.Errorf("read launch of instance: %w", err)
 	}
 
-	var agent, launch string
+	var task, launch string
 
-	err = querier.QueryRowContext(ctx, `SELECT agent_id, id FROM agent_launches
-		WHERE workload_instance_id=$1 AND project_id=$2`, instance, project).Scan(&agent, &launch)
+	err = querier.QueryRowContext(ctx, `SELECT agent_task_id, id FROM agent_launches
+		WHERE workload_instance_id=$1 AND project_id=$2 AND agent_task_id IS NOT NULL`,
+		instance, project).Scan(&task, &launch)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return none, agents.ErrLaunchNotFound
@@ -83,7 +105,7 @@ func (s Store) LaunchForInstance(
 		return none, fmt.Errorf("read launch of instance: %w", err)
 	}
 
-	agentID, agentErr := s.db.PublicID(agentPrefix, agent)
+	agentID, agentErr := s.db.PublicID(agentPrefix, task)
 	launchID, launchErr := s.db.PublicID(launchPrefix, launch)
 
 	err = errors.Join(agentErr, launchErr)
@@ -110,9 +132,9 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
-	agent, request, state                       string
+	request, state                              string
 	workload, instance, worker, reason, message sql.NullString
-	traceParent                                 sql.NullString
+	traceParent, task, continuedBy              sql.NullString
 	created                                     database.Time
 	exitCode, patchSize                         sql.NullInt64
 	patchDigest                                 sql.NullString
@@ -141,14 +163,15 @@ func (s Store) GetLaunch(
 		return none, fmt.Errorf("read agent launch: %w", err)
 	}
 
-	const query = `SELECT agent_id, request, state, created_at, workload_id, workload_instance_id,
-		worker_id, reason, message, exit_code, stdout, stderr, patch_size, patch_digest, traceparent
+	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
+		worker_id, reason, message, exit_code, stdout, stderr, patch_size, patch_digest, traceparent,
+		agent_task_id, continued_by_agent_launch_id
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
-	err = querier.QueryRowContext(ctx, query, key, project).
-		Scan(&row.agent, &row.request, &row.state,
-			&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.message,
-			&row.exitCode, &row.stdout, &row.stderr, &row.patchSize, &row.patchDigest, &row.traceParent)
+	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
+		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.message,
+		&row.exitCode, &row.stdout, &row.stderr, &row.patchSize, &row.patchDigest, &row.traceParent,
+		&row.task, &row.continuedBy)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -172,9 +195,9 @@ func (s Store) record(
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
 	record.CreatedAt, record.TraceParent = row.created.Time, row.traceParent.String
 
-	var agentErr, workloadErr, instanceErr, workerErr error
+	var workloadErr, instanceErr, workerErr, taskErr, continuedErr error
 
-	record.AgentID, agentErr = s.db.PublicID(agentPrefix, row.agent)
+	record.AgentID, taskErr = s.publicID(agentPrefix, row.task)
 	record.WorkloadID, workloadErr = s.publicID(workloadPrefix, row.workload)
 	record.InstanceID, instanceErr = s.publicID(instancePrefix, row.instance)
 
@@ -185,6 +208,7 @@ func (s Store) record(
 		result.Message = row.message.String
 		result.Stdout, result.Stderr = string(row.stdout), string(row.stderr)
 		result.Worker, workerErr = s.publicID(workerPrefix, row.worker)
+		result.ContinuedBy, continuedErr = s.publicID(launchPrefix, row.continuedBy)
 
 		if row.exitCode.Valid {
 			result.ExitCode = new(int(row.exitCode.Int64))
@@ -197,7 +221,7 @@ func (s Store) record(
 		}
 	}
 
-	err := errors.Join(agentErr, workloadErr, instanceErr, workerErr)
+	err := errors.Join(workloadErr, instanceErr, workerErr, taskErr, continuedErr)
 	if err != nil {
 		return agents.LaunchRecord{}, fmt.Errorf("read agent launch: %w", err)
 	}

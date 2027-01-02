@@ -33,17 +33,30 @@ var (
 // memory is a store that holds the launches of one test.
 type memory struct {
 	records map[string]agents.LaunchRecord
+	tasks   []agents.Task
 	listErr error
 }
 
 func newMemory(records ...agents.LaunchRecord) *memory {
-	store := &memory{records: map[string]agents.LaunchRecord{}, listErr: nil}
+	store := &memory{records: map[string]agents.LaunchRecord{}, tasks: nil, listErr: nil}
 	for _, record := range records {
 		store.records[record.Launch.LaunchID] = record
 	}
 
 	return store
 }
+
+func (*memory) InTx(ctx context.Context, work func(context.Context) error) error {
+	return work(ctx)
+}
+
+func (m *memory) InsertTask(_ context.Context, task agents.Task) error {
+	m.tasks = append(m.tasks, task)
+
+	return nil
+}
+
+func (*memory) EndTask(context.Context, agents.TaskEnd) (bool, error) { return true, nil }
 
 func (m *memory) InsertLaunch(_ context.Context, record agents.LaunchRecord) error {
 	m.records[record.Launch.LaunchID] = record
@@ -64,7 +77,8 @@ func (m *memory) LaunchForInstance(
 	_ context.Context, projectID, instanceID string,
 ) (agents.LaunchIdentity, error) {
 	for id, record := range m.records {
-		if instanceID != "" && record.InstanceID == instanceID && record.ProjectID == projectID {
+		if instanceID != "" && record.InstanceID == instanceID &&
+			record.ProjectID == projectID && record.AgentID != "" {
 			return agents.LaunchIdentity{AgentID: record.AgentID, LaunchID: id}, nil
 		}
 	}
@@ -172,7 +186,7 @@ func refused(t *testing.T, launch agents.Launch, found *profiles, want error) {
 
 	launchID, err := service(store, found, temporal).Submit(t.Context(), launch)
 	if launchID != "" || !errors.Is(err, want) || len(store.records) != 0 ||
-		len(temporal.started) != 0 {
+		len(store.tasks) != 0 || len(temporal.started) != 0 {
 		t.Errorf("want %v: %q, %v, %d records, %d starts",
 			want, launchID, err, len(store.records), len(temporal.started))
 	}
@@ -223,6 +237,7 @@ func TestSubmitUnacknowledged(t *testing.T) {
 	launches := service(store, ready, temporal)
 
 	launchID, err := launches.Submit(t.Context(), asked())
+
 	if launchID == "" || !errors.Is(err, agents.ErrLaunchUnacknowledged) ||
 		!errors.Is(err, errOutside) {
 		t.Fatalf("%q, %v", launchID, err)
@@ -231,6 +246,10 @@ func TestSubmitUnacknowledged(t *testing.T) {
 	if record := store.records[launchID]; record.Ended() || record.Launch.LaunchID != launchID ||
 		record.Launch.TimeLimitSeconds != agents.DefaultTimeLimit {
 		t.Errorf("record %+v", record)
+	}
+
+	if len(store.tasks) != 1 {
+		t.Errorf("tasks %+v", store.tasks)
 	}
 
 	err = launches.Sweep(t.Context())

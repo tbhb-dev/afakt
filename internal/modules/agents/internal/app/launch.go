@@ -18,7 +18,10 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-const idPrefix = "agent_launch"
+const (
+	idPrefix    = "agent_launch"
+	agentPrefix = "agent"
+)
 
 const (
 	startLimit = 5 * time.Second
@@ -26,9 +29,17 @@ const (
 	readPause  = 50 * time.Millisecond
 )
 
-// Store keeps the launches.
+// Store keeps the launches and their tasks.
 type Store interface {
+	// InTx runs work in one transaction, and keeps none of its writes after an error.
+	InTx(ctx context.Context, work func(context.Context) error) error
+	// InsertLaunch records a launch of a task, in the caller's transaction.
 	InsertLaunch(ctx context.Context, record agents.LaunchRecord) error
+	// InsertTask records a task with its first launch, in the transaction of that launch.
+	InsertTask(ctx context.Context, task agents.Task) error
+	// EndTask ends the open task whose newest launch end names, in the caller's
+	// transaction.
+	EndTask(ctx context.Context, end agents.TaskEnd) (bool, error)
 	// GetLaunch fails with [agents.ErrLaunchNotFound] without such a launch.
 	GetLaunch(ctx context.Context, projectID, launchID string) (agents.LaunchRecord, error)
 	LaunchForInstance(
@@ -77,8 +88,8 @@ type Service struct {
 	Records   Records
 }
 
-// Submit gives the launch an ID, and records and starts it if its LLM profile is ready.
-// It returns the ID as soon as the launch is recorded, so also with
+// Submit gives the launch an ID, and records its task and starts it if its LLM profile is
+// ready. It returns the launch ID as soon as both are recorded, so also with
 // [agents.ErrLaunchUnacknowledged]: a later [Service.Sweep] starts that one.
 func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, error) {
 	now := time.Now()
@@ -96,8 +107,9 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 	}
 
 	record := agents.LaunchRecord{
-		ProjectID: s.ProjectID, AgentID: typeid.New("agent", now, idbytes.New()),
-		Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "", TraceParent: "",
+		ProjectID: s.ProjectID, AgentID: typeid.New(agentPrefix, now, idbytes.New()),
+		Launch: launch, CreatedAt: now,
+		WorkloadID: "", InstanceID: "", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -107,7 +119,7 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 	err = s.Records.Accept(ctx, record, func(ctx context.Context, traceParent string) error {
 		record.TraceParent = traceParent
 
-		return s.Store.InsertLaunch(ctx, record)
+		return s.record(ctx, record)
 	})
 	if err != nil {
 		return "", fmt.Errorf("record the launch: %w", err)
@@ -189,6 +201,28 @@ func (s Service) Sweep(ctx context.Context) error {
 	}
 
 	return errors.Join(failed...)
+}
+
+// record keeps a new task and its first launch, both or neither.
+func (s Service) record(ctx context.Context, record agents.LaunchRecord) error {
+	var task agents.Task
+
+	task.AgentID, task.ProjectID = record.AgentID, record.ProjectID
+	task.LaunchID, task.CreatedAt = record.Launch.LaunchID, record.CreatedAt
+
+	err := s.Store.InTx(ctx, func(ctx context.Context) error {
+		err := s.Store.InsertLaunch(ctx, record)
+		if err != nil {
+			return fmt.Errorf("record the first launch: %w", err)
+		}
+
+		return s.Store.InsertTask(ctx, task)
+	})
+	if err != nil {
+		return fmt.Errorf("record the task: %w", err)
+	}
+
+	return nil
 }
 
 // launch reads a launch of the project by its full ID.

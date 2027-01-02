@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
+	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/postgres"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/testutil/pgtest"
@@ -25,6 +26,7 @@ const (
 	taskID       = "agent_01kc000000e008000000000001"
 	unknownTask  = "agent_01kc000000e008000000000009"
 	taskLaunch   = "agent_launch_01kc000000e008000000000001"
+	nextLaunch   = "agent_launch_01kc000000e008000000000002"
 )
 
 var errUndo = errors.New("undo")
@@ -45,6 +47,8 @@ func TestPostgreSQLTasks(t *testing.T) {
 type server struct {
 	store.Store
 
+	handle *database.Handle
+
 	inTx  func(context.Context, func(context.Context) error) error
 	close func() error
 }
@@ -57,7 +61,9 @@ func startServer(t *testing.T, open opener, address string) server {
 
 	handle := opened.For("agents")
 
-	return server{Store: store.New(handle), inTx: handle.InTx, close: opened.Close}
+	return server{
+		Store: store.New(handle), handle: handle, inTx: handle.InTx, close: opened.Close,
+	}
 }
 
 // end ends a task in a transaction of its own.
@@ -86,7 +92,7 @@ func tasks(t *testing.T, open opener, address string) {
 	want.AgentID, want.ProjectID, want.LaunchID = taskID, taskProject, taskLaunch
 	want.State, want.CreatedAt = agents.TaskQueued, time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC)
 	end := agents.TaskEnd{
-		AgentID: taskID, Outcome: agents.Failed, Reason: "harness-failed", ExitCode: new(3),
+		LaunchID: taskLaunch, Outcome: agents.Failed, Reason: "harness-failed", ExitCode: new(3),
 	}
 
 	create(t, first, want)
@@ -129,7 +135,8 @@ func create(t *testing.T, srv server, task agents.Task) {
 
 	var launch agents.LaunchRecord
 
-	launch.ProjectID, launch.AgentID, launch.CreatedAt = task.ProjectID, task.AgentID, task.CreatedAt
+	launch.ProjectID, launch.CreatedAt = task.ProjectID, task.CreatedAt
+	launch.AgentID = task.AgentID
 	launch.Launch.LaunchID, launch.Launch.Prompt = task.LaunchID, "go"
 
 	both := func(ctx context.Context) error {
@@ -182,11 +189,11 @@ func refused(t *testing.T, srv server, task agents.Task, end agents.TaskEnd) {
 	}
 
 	unknown, without := end, end
-	unknown.AgentID, without.Outcome = unknownTask, ""
+	unknown.LaunchID, without.Outcome = nextLaunch, ""
 
-	_, err = srv.end(t.Context(), unknown)
-	if !errors.Is(err, agents.ErrTaskNotFound) {
-		t.Errorf("an end of an unknown task: %v", err)
+	ended, err := srv.end(t.Context(), unknown)
+	if ended || err != nil {
+		t.Errorf("an end by a launch without a task: %v, %v", ended, err)
 	}
 
 	_, err = srv.end(t.Context(), without)

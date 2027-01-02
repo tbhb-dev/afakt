@@ -43,7 +43,6 @@ The server, the worker, and the workload have [SPIFFE](https://spiffe.io/docs/la
 | Launch | `spiffe://example.com/agent/ID/launch/ID` (proposed) | The server's records, checked at each stream. The launch isn't in any certificate or token |
 
 - **An agent is durable.** Its ID stays the same from one launch to the next, also for a retry. A permission on the agent's path follows it from launch to launch and from workload to workload.
-- **Each launch stores an agent ID.**
 - **A launch has no certificate and no token.** The server binds it to a stream when the stream opens, from its own records. A workload only shows [its own token](#the-workloads-token).
 
 ## Attribution of a request
@@ -128,7 +127,7 @@ These come from the code on `main`:
 - **The server takes a workload's ID from a header, without proof.** `internal/adapter/inbound/supervisorlink/serve.go` reads `Afakt-Workload-Id` and `Afakt-Profile` from each model request. Its only check is that the peer of `link.sock` runs as the server's own user (`sockets.SameUser`, wired in `internal/bootstrap/server/server.go`). `Gateway.Serve` in `internal/app/llmgateway/gateway.go` says that the caller vouches for the ID. Any program of that user can send any workload's ID with any LLM profile.
 - **No model request belongs to a launch.** `llm.ModelScope` in `internal/domain/llm` has the workload's ID, the secret, and the provider's host. The gateway gets its secret through `GrantForProfile`, which doesn't record a launch. `GrantModelRequests`, which would record one in the audit log, has callers only in tests.
 - **Launches live only in Temporal.** `AgentStarter` in `internal/adapter/outbound/temporalserver/agent.go` reads each launch from the workflow's history. No table in the server's database has launches. Migration `0019` dropped `workload_execs`, with its unused column `agent_launch_id`.
-- Each boot already gets two self-signed certificates for the guest-supervisor connection, the host's and the guest's, from `guestconn.New` in `internal/support/guestconn/credentials.go`. In `afakt-next`, only the host has a certificate, with the workload's SPIFFE ID. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what `main` has today.
+- **Agents and launches have no SPIFFE ID.** In `afakt-next`, each new launch belongs to an agent task with an `agent_` ID on `agent_launches.agent_task_id`, and the agents module looks up the agent and launch IDs for a workload instance. Each boot already gets two self-signed certificates for the guest-supervisor connection, the host's and the guest's, from `guestconn.New` in `internal/support/guestconn/credentials.go`. In `afakt-next`, only the host has a certificate, with the workload's SPIFFE ID. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what `main` has today.
 
 ## When something fails
 

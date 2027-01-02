@@ -254,12 +254,7 @@ func TestLaunchRecord(t *testing.T) {
 	}
 
 	record := agents.LaunchRecord{
-		ProjectID:   "",
-		AgentID:     "",
-		Launch:      launch,
-		CreatedAt:   time.Time{},
-		WorkloadID:  "",
-		InstanceID:  "",
+		ProjectID: "", Launch: launch, CreatedAt: time.Time{}, WorkloadID: "", InstanceID: "",
 		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,

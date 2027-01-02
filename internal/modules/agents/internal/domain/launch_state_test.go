@@ -35,7 +35,7 @@ func record() agents.LaunchRecord {
 	launch.LaunchID, launch.TimeLimitSeconds = "agent_launch_x", int(work/time.Second)
 
 	return agents.LaunchRecord{
-		ProjectID: "", AgentID: "", Launch: launch, CreatedAt: created(), WorkloadID: "workload_x",
+		ProjectID: "", Launch: launch, CreatedAt: created(), WorkloadID: "workload_x",
 		InstanceID: "workload_instance_x", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
