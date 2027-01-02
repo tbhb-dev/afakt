@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "authfailure",
+    srcs = ["failure.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/authfailure",
+    visibility = ["//internal/modules/identity:__subpackages__"],
+    deps = ["//internal/platform/cli"],
+)

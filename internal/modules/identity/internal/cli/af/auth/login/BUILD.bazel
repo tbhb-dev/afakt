@@ -16,6 +16,7 @@ go_library(
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
         "//internal/modules/identity",
+        "//internal/modules/identity/internal/authfailure",
         "//internal/platform/cli",
         "//internal/platform/cli/confirm",
         "//internal/platform/cli/tokeninput",
