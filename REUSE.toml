@@ -10,7 +10,6 @@ path = [
   "internal/app/llmgateway/testdata/*.http",
   "internal/modules/models/internal/app/testdata/*.http",
   "internal/driver/*/folders/testdata/matrix.txt",
-  "internal/modules/workloads/internal/domain/testdata/log-invalid.txt",
   "images/kernel/gregkh.gpg",
   "images/kernel/production.der",
   "images/kernel/production.pem",
