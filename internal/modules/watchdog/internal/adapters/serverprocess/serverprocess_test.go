@@ -4,7 +4,9 @@
 package serverprocess_test
 
 import (
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -45,6 +47,44 @@ func expect(t *testing.T, address netip.AddrPort, wantPID int, wantClosed bool) 
 	}
 }
 
+var _ error = (*os.SyscallError)(nil)
+
+func expectRefused(t *testing.T, peer netip.AddrPort) {
+	t.Helper()
+
+	// Keep the source port of a live connection reserved. A fresh dial to that
+	// port is refused because there is no listener and its peer is different.
+	var dialer net.Dialer
+
+	dialer.LocalAddr = net.TCPAddrFromAddrPort(netip.AddrPortFrom(peer.Addr(), 0))
+
+	held, err := dialer.DialContext(t.Context(), "tcp", peer.String())
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = held.Close() }()
+
+	address := netip.MustParseAddrPort(held.LocalAddr().String())
+	dialer.LocalAddr = held.LocalAddr()
+
+	competitor, err := dialer.DialContext(t.Context(), "tcp", peer.String())
+	if err == nil {
+		_ = competitor.Close()
+
+		t.Fatalf("competing socket bound to reserved address %s", address)
+	}
+
+	bindErr, ok := errors.AsType[*os.SyscallError](err)
+	if !ok || bindErr.Syscall != "bind" {
+		t.Fatalf("competing socket on %s: want a bind failure, got %v", address, err)
+	}
+
+	expect(t, address, 0, true)
+}
+
 func TestAsk(t *testing.T) {
 	t.Parallel()
 
@@ -73,9 +113,7 @@ func TestAsk(t *testing.T) {
 		expect(t, address, 0, false)
 	}
 
-	server, closed := serve(t, answer(`{"pid":7}`))
-	server.Close()
-	expect(t, closed, 0, true)
+	expectRefused(t, works)
 }
 
 // It sets the proxy, so it can't run beside other tests.
