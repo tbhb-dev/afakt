@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/system"
 	webserver "go.tbhb.dev/afakt/internal/modules/web/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/events/relay"
@@ -241,14 +242,10 @@ func startListeners(
 	healthMux.Handle("GET /healthz", healthHandler)
 	healthMux.Handle("GET /readyz", healthHandler)
 
-	linkLimits := make(map[string]int64, len(prog.linkStreams))
-	for _, pattern := range prog.linkStreams {
-		linkLimits[pattern] = httpserver.NoLimit
-	}
-
 	srv := listeners{
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
+			AgentSource:   agentheader.Client, // This listener serves people's commands.
 			Runtime:       cfg.dataDir,
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
@@ -257,12 +254,9 @@ func startListeners(
 			Record:        prog.record, Frequent: []string{"GET /api/v1/system/health"},
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
-			Socket:           cfg.linkSocket(),
-			Runtime:          cfg.dataDir,
-			UnencryptedHTTP2: true,
-			BodyLimits:       linkLimits,
-			Streams:          prog.linkStreams,
-			Record:           prog.record,
+			Socket:  cfg.linkSocket(),
+			Runtime: cfg.dataDir,
+			Record:  prog.record,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},

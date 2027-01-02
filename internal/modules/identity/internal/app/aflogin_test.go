@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -25,7 +26,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
-const address = "192.0.2.1"
+const (
+	address = "192.0.2.1"
+	// The actor of the records of a sign-in of af.
+	superuser = "superuser"
+)
 
 func afLogin(tokenID, afID string, request secrets.Bytes) identity.AFLogin {
 	var login identity.AFLogin
@@ -121,14 +126,14 @@ func TestAFLoginRecords(t *testing.T) {
 		loginRecord(unknown, "token-refused"), loginRecord(ended, "token-refused"),
 	}
 
-	want[0].Actor, want[0].Serial = "superuser", first.SerialNumber.Text(16)
-	want[1].Actor, want[1].Serial = "superuser", again.SerialNumber.Text(16)
+	want[0].Actor, want[0].Serial = superuser, first.SerialNumber.Text(16)
+	want[1].Actor, want[1].Serial = superuser, again.SerialNumber.Text(16)
 
 	for index := range want {
 		want[index].KeySHA256 = signIns[0].KeySHA256
 	}
 
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("records = %+v, want %+v", got, want)
 	}
 }
@@ -260,7 +265,7 @@ func TestAFLoginMalformed(t *testing.T) {
 		records := world.log.Records()
 		login.AFID, login.Computer = "", ""
 
-		if records[len(records)-1] != loginRecord(login, "request-malformed") {
+		if !reflect.DeepEqual(records[len(records)-1], loginRecord(login, "request-malformed")) {
 			t.Errorf("%s: the record %+v", name, records[len(records)-1])
 		}
 

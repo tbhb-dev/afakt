@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"sync"
 	"time"
@@ -32,6 +33,16 @@ type Bus struct {
 // folder, or in a temporary folder of its own if folder is empty. EnableStreams turns
 // them on.
 func Start(folder string) (Bus, error) {
+	return StartWithLogsTotal(folder, DefaultLogsTotal)
+}
+
+// StartWithLogsTotal starts the embedded broker with a logs_total reservation in bytes.
+// The log bucket uses the same limit when it is opened.
+func StartWithLogsTotal(folder string, logsTotal int64) (Bus, error) {
+	if logsTotal <= 0 || logsTotal > math.MaxInt64-nonLogStoreBytes {
+		return Bus{}, errLogsTotal
+	}
+
 	bus := Bus{srv: nil, conn: nil, folder: folder, temporary: folder == "", streams: nil}
 
 	if bus.temporary {
@@ -58,12 +69,14 @@ func Start(folder string) (Bus, error) {
 
 	kept := bus.folder
 	bus.srv = srv
-	bus.streams = sync.OnceValue(func() error { return enableJetStream(srv, kept) })
+	bus.streams = sync.OnceValue(func() error { return enableJetStream(srv, kept, logsTotal) })
 
 	go srv.Start()
 
 	return bus.connect()
 }
+
+var errLogsTotal = errors.New("logs_total is outside the embedded JetStream disk budget range")
 
 // Stop closes the connection and shuts down the broker.
 func (b Bus) Stop() {

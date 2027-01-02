@@ -50,7 +50,7 @@ genrule(
         labels = ":labels",
         tars = [
             ":layer_" + arch,
-            "//cmd/af:layer_" + arch,
+            "//cmd/af-next:layer_" + arch,
         ],
     )
     for arch in [

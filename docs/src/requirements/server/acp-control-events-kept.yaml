@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - sessions
+  - security
+x-afakt-id: 01mb82fgqmfymaawkhcavk30rg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an Agent Client Protocol (ACP) adapter floods output
+  system: server
+  shall: keep every control event of the session intact in the control stream
+x-afakt-reason: Agent output must not erase prompts and approvals from the record.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  output-flood:
+    method: test
+    level: part
+    shows: A stand-in adapter emits 14,700 updates per second until a small output stream is full. Every `created`, `prompt`, `permission`, `answered`, and `turn_end` record remains readable.

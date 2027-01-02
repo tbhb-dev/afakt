@@ -80,7 +80,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
             serverComputer = container "Server's computer" "What the repair agent works on: afakt's logs, state and caches, and the service manager that starts the server." "Linux, macOS, Windows" "Infrastructure"
 
             temporal = container "Temporal" "Holds workflow histories and dispatches tasks. Embedded in embedded mode, a cluster in hosted mode." "Temporal" "Infrastructure"
-            jetstream = container "NATS JetStream" "The event stream fed by the outbox, one capped transcript stream per session, the connection registry and launch content." "NATS" "Infrastructure"
+            jetstream = container "NATS JetStream" "The event stream fed by the outbox, two capped transcript streams that all sessions share, the connection registry and launch content." "NATS" "Infrastructure"
             database = container "Database" "Agents, launches, sessions, workloads, secrets metadata, faults, alarms, idempotency keys, the audit log and the outbox. SQLite or PostgreSQL." "SQLite, PostgreSQL" "Database"
             secretStore = container "Secret store" "Holds secret values in the system keychain, or encrypted in the database with a key file." "Keychain, encrypted database" "Database"
         }

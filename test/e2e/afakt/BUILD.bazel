@@ -12,24 +12,19 @@ go_test(
     name = "afakt_test",
     srcs = [
         "afakt_test.go",
-        "files_test.go",
-        "killed_test.go",
-        "port_test.go",
+        "server_helpers_test.go",
         "worker_test.go",
     ],
     data = [
-        "//cmd/afakt",  # keep
         "//cmd/afakt-server:afakt-server_pure",  # keep
         "//cmd/afakt-worker",  # keep
     ],
     env = {
         "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
-        "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)",
         "AFAKT_WORKER_TEST_BINARY": "$(rootpath //cmd/afakt-worker)",
     },
     rundir = ".",
     deps = [
-        "//internal/driver/process",
         "//internal/support/testkit",
     ],
 )

@@ -17,6 +17,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/audit",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/agentheader"],
 )
 
 go_test(

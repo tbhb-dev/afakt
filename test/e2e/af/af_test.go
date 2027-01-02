@@ -27,6 +27,8 @@ func TestAF(t *testing.T) {
 
 	params, _ := testkit.CommandScripts(t, "af", os.Getenv("AF_TEST_BINARY"), scripts)
 
+	image := testkit.Binary(t, os.Getenv("AF_IMAGE_TEST_BINARY"))
+	params.Cmds["image-af"] = testkit.Command("af", image) // Only the images' af has pr.
 	params.Cmds["age"] = age
 	params.Cmds["capture"] = capture
 

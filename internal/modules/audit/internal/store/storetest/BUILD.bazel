@@ -11,6 +11,7 @@ go_library(
     name = "storetest",
     testonly = True,
     srcs = [
+        "claims.go",
         "contract.go",
         "entries.go",
         "kinds.go",
@@ -20,6 +21,7 @@ go_library(
     deps = [
         "//internal/modules/audit",
         "//internal/modules/audit/internal/store",
+        "//internal/platform/agentheader",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
         "//internal/platform/idbytes",
