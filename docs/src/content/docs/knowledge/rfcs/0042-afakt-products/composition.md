@@ -25,7 +25,7 @@ Consider a fictional build where **Foundry** delivers a query filter in the **Kn
 3. **Agent coding.** The coding step asks **Agents** for a task. **Agents** records a launch with a model profile and Model Context Protocol (MCP) grant, then requests a workload from **Sandboxes**. A sandbox worker boots a microVM with the workspace. The harness edits code and runs `bazel test` with no ambient secrets, routing model calls through Agents' gateway.
 4. **Verify and push.** Coding agents never hold push credentials. **Foundry** runs a **non-agent workload** in **Sandboxes** from the workspace snapshot, using a plain build image, a test command, narrow egress rules, and a brokered forge credential to push the verified commit.
 5. **Review and merge.** **Foundry** starts an independent review through **Agents** in a fresh sandbox. Once CI passes and the verdict approves the head, Foundry merges the pull request.
-6. **Health feedback.** **Operations** collects fault reports and tracks objectives across the build and service. If a service uses up its error budget after release, Operations signals **Foundry** to hold deployments while merges continue.
+6. **Release and operate.** **Foundry** uses service health and error budgets from **Operations** when deciding whether to deploy. Operations collects fault reports and tracks objectives across the build and service. If a service uses up its error budget after release, Operations signals Foundry to hold deployments while merges continue.
 
 ## Running a non-agent workload in Sandboxes
 
@@ -37,12 +37,12 @@ A sandbox worker prepares the disk and boots the microVM, streaming logs and ret
 
 Because Foundry builds afakt itself, circular dependencies would deadlock a clean build from source. This layout prevents that cycle in two ways:
 
-- **Acyclic product dependencies.** **Knowledge**, **Sandboxes**, **Workflows**, and **Operations** core depend on no other afakt product. **Agents** depends only on an execution provider interface (**Sandboxes** first). Only **Foundry** sits at the top.
-- **Standard toolchain builds.** Every product (including Foundry) compiles and runs unit and contract tests directly under Bazel, using fakes for optional peers. Bootstrapping afakt from source never requires a running Foundry server, agent harness, or live factory.
+- **Acyclic product dependencies.** **Knowledge**, **Sandboxes**, **Workflows**, and **Operations** core depend on no other afakt product. **Agents** depends only on an execution provider interface (**Sandboxes** first). **Foundry** depends on all five.
+- **Standard toolchain builds.** Every product compiles and runs unit and contract tests directly under Bazel, using test doubles for peer services. Bootstrapping afakt from source never requires a running Foundry server, agent harness, or live factory.
 
 ## Integrated distribution and open infrastructure
 
-The integrated afakt suite composes all six products with shared foundations (`identity`, `secrets`, `audit`, and `web`) in one installation. Shared clients (`af`, `afakt`, Go and TypeScript SDKs, the web shell, and native Apple apps) compose product commands, OpenAPI groups, and UI modules without requiring every server to enable every product.
+A Foundry installation includes Knowledge, Operations, Agents, Sandboxes, and Workflows and uses the shared foundations (`identity`, `secrets`, `audit`, and `web`). Shared clients (`af`, `afakt`, Go and TypeScript SDKs, the web shell, and native Apple apps) compose commands, OpenAPI groups, and UI modules for the products enabled on each server.
 
 Product dependencies remain separate from infrastructure choices. Embedded versus external Temporal, NATS JetStream sizing, SQLite versus PostgreSQL (shared or per-product databases), and local versus hosted identity remain open where unsettled. External event ingress remains outside this product list rather than adding an event gateway product.
 
@@ -52,9 +52,9 @@ The main alternative retains [RFC 0018](../0018-module-layout/index.md)'s flat l
 
 | Criterion | Product grouping (recommended) | Flat module list |
 | --- | --- | --- |
-| Standalone use | Defines shippable units with minimal dependencies | Bundles standalone tools with the full factory |
+| Standalone use | Lets teams deploy individual products for their own use cases and use Foundry for integrated delivery | Bundles standalone tools with the full factory |
 | Bootstrap safety | Enforces acyclic product dependencies | Relies on per-module rules without product direction |
 | Upfront cost | Requires follow-up RFCs for layout, APIs, clients, and packaging | Zero extra structure while RFC 0018 finishes |
 | Boundary risk | Initial Foundry and Workflows lines may shift | Defers grouping until more factory code merges |
 
-Retaining a flat list is simpler while RFC 0018 remains unfinished. Yet deferring product lines lets cross-product assumptions creep into APIs, clients, and docs before Foundry and Workflows solidify. Grouping into six products now preserves RFC 0018's module discipline while setting clear boundaries for every follow-up RFC.
+The flat list is simpler while RFC 0018 remains unfinished. With product boundaries in place, authors can assign ownership of APIs, clients, and docs in the follow-up RFCs.

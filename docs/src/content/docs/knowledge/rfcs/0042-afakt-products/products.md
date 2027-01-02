@@ -16,16 +16,20 @@ sidebar: {label: Products, order: 1}
 
 # Product boundaries and ownership
 
+## Continuous development lifecycle
+
+![Foundry sets delivery policy and releases changes. Knowledge records needs and requirements. Workflows runs durable steps, approvals, and retries. Agents code and review. Sandboxes run builds and checks. Operations tracks service health and error budgets. User feedback and defects inform planning.](./lifecycle.diagram.svg)
+
 ## Product matrix
 
 All six product names are provisional.
 
-| Product | User | Responsibility | Standalone use | Required product dependencies | Optional integrations |
+| Product | User | Responsibility | Standalone use | Required product dependencies | Optional for this product |
 | --- | --- | --- | --- | --- | --- |
-| **Foundry** | Delivery teams | Projects, products, work items, plans, pulls, reviews, merges, releases, forge sync, and building afakt | Track work items, reviews, and forge state without automated agents or operations | None for manual tracking. **Workflows**, **Agents**, and **Knowledge** for automated delivery, plus **Sandboxes** for non-agent verify or push runs | **Operations** (error-budget deployment holds, incident defects) |
+| **Foundry** | Delivery teams | Projects, products, work items, plans, pulls, reviews, merges, releases, forge sync, and building afakt | Runs as the integrated software factory | **Knowledge**, **Operations**, **Agents**, **Sandboxes**, and **Workflows** | None |
 | **Knowledge** | Engineers, writers, and agents | Knowledge base schemas, relation checks, queries, export, indexing, and search | Check, query, export, index, and search a repository knowledge base alone | None | **Foundry** (requirement links), **Operations** (fault catalogs), **Workflows** or **Sandboxes** (re-indexing) |
 | **Operations** | Operators and responders | Fault correlation, recovery runs, alarm rules, escalation, watchdogs, and internal Service Level Objectives (SLOs) | Collect fault reports, track budgets, and page responders for any service | None for core correlation, alarms, and objectives | **Workflows** (durable recovery), **Agents** (remediation), **Foundry** (deployment holds), **Knowledge** (catalog docs) |
-| **Agents** | Developers and delivery loops | Agent tasks, conversations, launches, Agent Client Protocol (ACP) sessions, model routing, and Model Context Protocol (MCP) mediation | Run interactive or headless agents with model profiles and MCP grants alone | One execution provider (**Sandboxes** first, leaving room for hosted agents, cloud sandboxes, and kernel-sandboxed host runs) | **Workflows** (launch loops), **Knowledge** (context), **Operations** (fault telemetry), **Foundry** (caller) |
+| **Agents** | Developers and delivery loops | Agent tasks, conversations, launches, Agent Client Protocol (ACP) sessions, model routing, and Model Context Protocol (MCP) mediation | Run interactive or headless agents with an execution provider, model profiles, and MCP grants | One execution provider (**Sandboxes** first, leaving room for hosted agents, cloud sandboxes, and kernel-sandboxed host runs) | **Workflows** (launch loops), **Knowledge** (context), **Operations** (fault telemetry), **Foundry** (caller) |
 | **Sandboxes** | Developers, CI, and Agents | Generic workloads, instances, workspaces, microVMs, host workers, supervision, egress rules, and credential brokering | Run any isolated workload, build, or script in a microVM via command-line tool or API | None | **Workflows** (lifecycle), **Agents** (first consumer), **Foundry** (verify or push runs), **Operations** (fault reports) |
 | **Workflows** | Teams and products | Reusable workflow engine, definitions, durable state, timers, retries, and workflow workers | Run durable multi-step automations and approval flows without Foundry policy | None | **Foundry**, **Agents**, **Sandboxes**, **Operations**, and **Knowledge** as workflow authors |
 

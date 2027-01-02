@@ -25,7 +25,7 @@ A team that wants only isolated microVM sandboxes, a repository knowledge base, 
 
 ## Proposal
 
-Group afakt inside the shared repository into six provisional products (**Foundry**, **Knowledge**, **Operations**, **Agents**, **Sandboxes**, and **Workflows**), where each product manages its data and decisions inside an acyclic dependency graph and composes into the integrated afakt suite.
+Group afakt inside the shared repository into six provisional products. **Foundry** is afakt's main product. It integrates **Knowledge**, **Operations**, **Agents**, **Sandboxes**, and **Workflows** to run the software factory. The other five each serve their own users. Teams can deploy any of them with its required dependencies. Each product manages its own data and decisions within an acyclic dependency graph.
 
 This proposal follows afakt's existing meaning of a [product](../../engineering/architecture/project-management/products.md): each product serves its own users with internal systems and its own knowledge base. One product isn't a part of another. Explicit dependencies connect them instead.
 
@@ -33,7 +33,7 @@ The proposal retains [RFC 0018](../0018-module-layout/index.md)'s intra-module s
 
 | Product | Owns | Required dependency |
 | --- | --- | --- |
-| **Foundry** | Software delivery, forge sync, work items, reviews, releases, and building afakt | None (manual). Workflows, Agents, Knowledge (automated) |
+| **Foundry** | Software delivery, forge sync, work items, reviews, releases, and building afakt | Knowledge, Operations, Agents, Sandboxes, and Workflows |
 | **Knowledge** | Knowledge bases, schema checks, indexing, and search | None |
 | **Operations** | Service health, fault correlation, alarms, recovery, and Service Level Objectives (SLOs) | None (core) |
 | **Agents** | Agent tasks, conversations, sessions, model routing, and Model Context Protocol (MCP) mediation | Execution provider (Sandboxes first) |
@@ -42,7 +42,7 @@ The proposal retains [RFC 0018](../0018-module-layout/index.md)'s intra-module s
 
 Shared foundations (`identity`, `secrets`, `audit`, and `internal/platform`) lie beneath the products rather than forming a seventh product. External event ingress isn't a product here either, with no new event gateway product.
 
-Product dependencies remain independent of infrastructure choices. Temporal, NATS, SQL backends, and identity topology remain open where unsettled. A team runs one product alone or composes the full factory in one installation.
+Product dependencies remain independent of infrastructure choices. Temporal, NATS, SQL backends, and identity topology remain open where unsettled.
 
 Companion pages supply the detail:
 
@@ -57,5 +57,5 @@ The operator decides whether afakt splits into these six provisional products wi
 | Choice | Recommendation | Strongest reason against |
 | --- | --- | --- |
 | Product breakdown | Adopt the six products with shared foundations beneath them and no event gateway product | Boundaries for Foundry and Workflows may shift as code matures |
-| Products versus flat list | Group modules into standalone products while retaining RFC 0018's module boundaries | Finishing RFC 0018 as a flat list of modules avoids upfront design work |
+| Products versus flat list | Group modules into products while retaining RFC 0018's module boundaries | Finishing RFC 0018 as a flat list of modules avoids upfront design work |
 | Product names | Treat all six names as provisional until customer docs and packaging settle | Later renames change command help, docs, and package paths |

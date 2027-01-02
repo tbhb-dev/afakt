@@ -1,0 +1,38 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+<svg viewBox="0 0 624 392" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="rfc42-lifecycle-tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path class="tip" d="M0 0 8 4 0 8z"/>
+    </marker>
+  </defs>
+  <rect class="outer" x="0.5" y="0.5" width="623" height="391" rx="8"/>
+  <rect class="boundary" x="16" y="16" width="592" height="360" rx="8"/>
+  <text class="place" x="32" y="44">Foundry</text>
+  <text x="32" y="64">Integrates all five products and sets delivery policy.</text>
+  <rect class="inner" x="32" y="80" width="560" height="40" rx="4"/>
+  <text class="place" x="44" y="105">Workflows</text>
+  <text x="132" y="105">Runs durable steps, approvals, and retries across delivery.</text>
+  <rect class="card" x="32" y="140" width="168" height="100" rx="4"/>
+  <text class="place plain" x="116" y="164">Discover and plan</text>
+  <text class="plain" x="116" y="192">Knowledge records</text>
+  <text class="plain" x="116" y="210">needs and requirements.</text>
+  <path class="path" d="M200 190H224" marker-end="url(#rfc42-lifecycle-tip)"/>
+  <rect class="card" x="224" y="140" width="176" height="100" rx="4"/>
+  <text class="place plain" x="312" y="164">Build and verify</text>
+  <text class="plain" x="312" y="188">Agents code and review.</text>
+  <text class="plain" x="312" y="208">Sandboxes run</text>
+  <text class="plain" x="312" y="224">builds and checks.</text>
+  <path class="path" d="M400 190H424" marker-end="url(#rfc42-lifecycle-tip)"/>
+  <rect class="card" x="424" y="140" width="168" height="100" rx="4"/>
+  <text class="place plain" x="508" y="164">Release</text>
+  <text class="plain" x="508" y="192">Foundry applies gates</text>
+  <text class="plain" x="508" y="210">before deployment.</text>
+  <path class="path" d="M508 240V280" marker-end="url(#rfc42-lifecycle-tip)"/>
+  <rect class="card" x="336" y="280" width="256" height="80" rx="4"/>
+  <text class="place plain" x="464" y="304">Operate and learn</text>
+  <text class="plain" x="464" y="326">Operations tracks service health</text>
+  <text class="plain" x="464" y="344">and error budgets.</text>
+  <path class="path" d="M336 320H124Q116 320 116 312V240" marker-end="url(#rfc42-lifecycle-tip)"/>
+  <text class="link" x="226" y="308" text-anchor="middle">User feedback and defects</text>
+</svg>
