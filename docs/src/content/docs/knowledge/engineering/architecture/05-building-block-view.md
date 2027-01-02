@@ -151,7 +151,7 @@ afakt's code follows ports and adapters, also called hexagonal architecture. Dec
 | Drivers | `internal/driver/<job>`, `internal/driver/{linux,macos,windows}`, `internal/driver/<concern>/host` | Code that depends on the operating system, such as owners, modes, and signals. See [Code for one operating system](#code-for-one-operating-system). Drivers never import adapters. | `driver/diskspace` asks how much room a disk has. |
 | Settings | `internal/config` | Reads and checks settings, and says what they mean, such as whether the model socket is on. | `config` refuses a public address for the API. |
 | Shared libraries | `internal/support/*` | Mechanics that would work the same in any other program. | `support/atomicfile` replaces a file in one step. |
-| Commands | `internal/cmd/<binary>`, `internal/cmdutil` | One package for each command, which turns flags into a request and a result into text. The entry package `internal/cmd/<binary>/<binary>` reads the arguments, the environment, and the streams, and passes them on. | `cmd/af/pr/size` is `af pr size`. |
+| Commands | `internal/cmd/<binary>`, `internal/cmdutil` | One package for each command, which turns flags into a request and a result into text. The entry package `internal/cmd/<binary>/<binary>` reads the arguments, the environment, and the streams, and passes them on. | `cmd/afakt/workload/list` is `afakt workload list`. |
 | Composition roots | `internal/bootstrap/*` | Builds the parts of a program, connects, starts, and stops them. See [Composition roots](#composition-roots). | `bootstrap/watchdog` builds one check. |
 | Guest | `internal/guest/*` | Guest agent and launcher, linked with a small allowed set of packages. | `guest/launch` applies Landlock. |
 

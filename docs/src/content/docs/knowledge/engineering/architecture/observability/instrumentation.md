@@ -105,6 +105,7 @@ afakt connects only after a call.
 `afakt-server-next` and `afakt-worker-next` read the same variable, which takes the URL of the collector's gRPC port. `internal/platform/telemetry` makes their one logger, on OpenTelemetry's [`otelslog` bridge](https://pkg.go.dev/go.opentelemetry.io/contrib/bridges/otelslog). Without the variable, the logger writes to standard error only, and nothing connects. With it, each program sends this straight to that address:
 
 - **Each log record** that the logger writes, at the level of `--log-level`, as a log record of the OpenTelemetry Protocol (OTLP). It has the message, the level, the time, and the values of the line on standard error. It also has the trace ID and span ID, if a span was active. Values can be IDs, addresses, paths, and the text of an error.
+- **Agent claims in request logs.** The server's listener for people's commands adds claims from the [`Afakt-Agent` header](../../../rfcs/0027-af-sign-in-and-attribution/attribution.md#the-header) to the request's completion line. The local log keeps the claimed session and subagent IDs beside their hashes. The collector gets both hashes and gets `[present]` for the IDs, model, surface, and any harness outside the form of the [commit trailers](../../guides/commit-identity.md).
 - **Spans and metrics about [requests](#requests-of-the-server-and-worker).** Spans go out in batches while the program runs. Metrics go out every 60 seconds and at the stop, once something has recorded one. `OTEL_METRIC_EXPORT_INTERVAL` changes the interval, in milliseconds.
 - **With each of these,** the name of the program as `service.name`, its version, and what the person puts into `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_EXPORTER_OTLP_HEADERS`.
 - **With log records,** also `deployment.environment.name`. It's `production`, unless `OTEL_RESOURCE_ATTRIBUTES` sets another one.
@@ -120,10 +121,10 @@ Both programs record each request that their HTTP servers receive, including ref
 | Record | Holds |
 | --- | --- |
 | Span, of the kind `server` | The route's pattern as its name, or `unmatched`. The method, the route and the status of the answer, and `error.type` for a failure. A valid `traceparent` of the caller makes the caller's span its parent. |
-| Completion line, `request ended` | The same values, the duration in milliseconds, the trace ID, and the span ID |
+| Completion line, `request ended` | The same values, the duration in milliseconds, the trace ID, the span ID, and any agent claims logged by the listener for people's commands |
 | Histogram `http.server.request.duration` | The duration in seconds, with buckets from 5 ms to 5 minutes. Its only labels are the method, the route, the status and `error.type`. |
 
-Each label has a value from a fixed set. The span, the `request ended` line and the histogram don't have the request's path, query, headers or body, the caller's token, or the text of an error.
+Each label has a value from a fixed set. Apart from the agent claims in the completion line, these records don't have the request's path, query, headers or body, the caller's token, or the text of an error.
 
 - **`error.type`** is there for status 500 and above, unless the code of the problem is `Cancelled`. It's that code, or the status for an answer without one. It's `panic` for an answer that a panic cut, and `aborted` for one that the handler broke off, such as a file of a private image that stops before its end. Both count as failures with any status. An answer that never started has no status.
 - **A switch of protocols** has status 101.

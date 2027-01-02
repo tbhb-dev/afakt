@@ -26,15 +26,27 @@ go_library(
 go_test(
     name = "workloadapi_test",
     srcs = [
+        "certificate_server_test.go",
         "certificate_test.go",
         "client_test.go",
     ],
     deps = [
         ":workloadapi",
+        "//internal/httpapi/workload",
+        "//internal/modules/identity",
+        "//internal/modules/identity/afaktserver",
+        "//internal/modules/secrets",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/workloadapi/workloadapitest",
         "//internal/modules/workloads/internal/handover",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/httpserver",
+        "//internal/platform/ownership",
         "//internal/platform/spiffe",
+        "//internal/platform/spiffe/guestcheck",
         "//internal/platform/spiffe/spiffetest",
+        "//internal/platform/testutil/sqlitetest",
+        "//sdk/go",
         "//sdk/go/workload",
     ],
 )

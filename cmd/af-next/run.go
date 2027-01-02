@@ -24,6 +24,13 @@ var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
 // signalDelay bounds the wait for the signal that killed Git to reach af.
 const signalDelay = time.Second
 
+// outputPrefix starts the variable that selects the output format. The images' af is the
+// present af, so its build sets AFAKT_, and this -next program shares no variable with it.
+// The switch renames AFAKT_NEXT_ to AFAKT_, which makes this unneeded.
+//
+//nolint:gochecknoglobals // The build of the images' af sets it with x_defs.
+var outputPrefix = serverclient.EnvPrefix
+
 func run(ctx context.Context, process cli.Process) int {
 	if process.Version == "" {
 		process.Version = "dev"
@@ -115,7 +122,7 @@ func newRoot(
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	flags := cli.RegisterOutputFlags(root, serverclient.EnvPrefix)
+	flags := cli.RegisterOutputFlags(root, outputPrefix)
 	serverclient.AddFlags(root.PersistentFlags())
 
 	mode := sync.OnceValues(func() (cli.OutputMode, error) {
