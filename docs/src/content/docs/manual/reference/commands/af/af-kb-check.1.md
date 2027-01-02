@@ -180,7 +180,7 @@ The hook needs `af` on the `PATH` of the harness. Install it from a checkout of 
 
 ```sh
 mkdir -p ~/.local/bin
-bazelisk run --run_under='install -m 0755' //cmd/af -- ~/.local/bin/af
+bazelisk run --run_under='install -m 0755' //cmd/af-next:af -- ~/.local/bin/af
 ```
 
 Repeat this for each new rule, and when the answer says that `af` can't compile the schemas. An older `af` can say `no mistakes` where CI finds one.

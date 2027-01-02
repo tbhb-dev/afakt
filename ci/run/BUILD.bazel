@@ -154,8 +154,8 @@ sh_test(
     name = "pr_size_test",
     size = "small",
     srcs = ["pr_size.sh"],
-    args = ["$(rootpath //cmd/af)"],
-    data = ["//cmd/af"],
+    args = ["$(rootpath //cmd/af-next)"],
+    data = ["//cmd/af-next"],
     tags = [
         "manual",
         "no-sandbox",
@@ -282,8 +282,8 @@ sh_test(
     name = "coverage_test",
     size = "small",
     srcs = ["coverage.sh"],
-    args = ["$(rootpath //cmd/af)"],
-    data = ["//cmd/af"],
+    args = ["$(rootpath //cmd/af-next)"],
+    data = ["//cmd/af-next"],
     tags = [
         "manual",
         "no-sandbox",
