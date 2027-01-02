@@ -348,12 +348,28 @@ for (const [source, ...want] of [
   [doc("Process", "draft", "tags: [a, a]\n"), /tags/],
 ] as const) refuse("doc.md", source, ...want)
 
-const rfc = (state: string, extra = "") => doc("RFC", state, `x-afakt-label: RFC-0001\n${extra}`)
+const rfcSections = ["Problem", "Proposal", "Decisions to make"]
+const headings = (sections: string[]) => sections.map(title => `\n## ${title}\n\nText.\n`).join("")
+const rfc = (state: string, extra = "", number = "0033") =>
+  doc("RFC", state, `x-afakt-label: RFC-${number}\n${extra}`) + headings(rfcSections)
 const rfcPage = (relations: string) => doc("RFC Page", "draft").replace(/x-afakt-rfc-page-status.*\n/, relations)
 for (const state of ["wip", "draft", "approved"]) vet("doc.md", rfc(state))
 vet("doc.md", rfc("retired", "x-afakt-rfc-outcome: rejected\n"))
+vet("doc.md", rfc("approved").replace(headings(rfcSections), ""))
 vet("doc.md", rfc("draft", "x-afakt-relations: {depends-on: [../0002-other/index.md]}\n"))
-const screen = (...sections: string[]) => doc("Web UI RFC", "draft", "x-afakt-label: RFC-0001\n") + sections.map(title => `\n## ${title}\n\nText.\n`).join("")
+for (const [number, state, extra] of [
+  ["0033", "wip", ""],
+  ["0033", "draft", ""],
+  ["0034", "approved", ""],
+  ["0035", "retired", "x-afakt-rfc-outcome: withdrawn\n"],
+]) {
+  const source = rfc(state, extra, number)
+  vet("doc.md", source + headings(["Another section"]))
+  for (const title of rfcSections) {
+    refuse("doc.md", source.replace(`## ${title}\n`, `### ${title}\n`), `page.bad-outline outline.missing ${title}`)
+  }
+}
+const screen = (...sections: string[]) => doc("Web UI RFC", "draft", "x-afakt-label: RFC-0001\n") + headings(sections)
 const screenSections = ["Summary", "Problem", "Proposal", "Decisions to make", "Parts that the design system lacks"]
 vet("doc.md", screen(...screenSections, "Not in the first version"))
 refuse("doc.md", screen(...screenSections).replace("generated: {", "zzz: 1\ngenerated: {"), "page.unknown-key zzz")
@@ -363,7 +379,7 @@ for (const target of ["index.md", "../index.md", ".", "..", "../.."]) vet("doc.m
 for (const [source, ...want] of [
   [rfc("retired"), "page.incomplete x-afakt-rfc-outcome"],
   [rfc("draft", "x-afakt-rfc-outcome: completed\n"), "page.bad-value x-afakt-rfc-outcome"],
-  [rfc("draft").replace("RFC-0001", "RFC-1"), /x-afakt-label/],
+  [rfc("draft").replace("RFC-0033", "RFC-1"), /x-afakt-label/],
   [rfc("draft", "x-afakt-relations: {part_of: [index.md]}\n"), "page.unknown-key x-afakt-relations.part_of"],
   [rfcPage(""), "page.incomplete x-afakt-relations"],
   [rfcPage("x-afakt-relations: {part-of: [index.md, ../index.md]}\n"), /part-of/],

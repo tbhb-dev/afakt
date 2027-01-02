@@ -34,7 +34,7 @@ Once approved, record lasting design in the subject's architecture, design, or p
 
 ## Order of decisions
 
-In **Decisions to make**, identify the prerequisite in text and say which decision must come first and why. Validation fails when a `depends-on` relation points to a target that has yet to reach `main`. As soon as the prerequisite is on `main`, add its overview's relative path to the dependent overview's `depends-on` list under `x-afakt-relations`. Both RFC types support the relation. State the order in the review request too. Review can overlap. The operator waits until they approve each prerequisite or its status shows that it retired as completed. If the operator rejects a prerequisite or its author withdraws it, revise the proposal or identify a replacement. Break any circular dependency before requesting a decision. [Relations guide](../../engineering/guides/relations.md)
+In **Decisions to make**, identify the prerequisite in text and say which decision must come first and why. Validation fails when a `depends-on` relation points to a target missing from the tree under review. As soon as the prerequisite is on `main`, add its overview's relative path to the dependent overview's `depends-on` list under `x-afakt-relations`. Both RFC types support the relation. State the order in the review request too. Review can overlap. The operator waits until they approve each prerequisite or its status shows that it retired as completed. If the operator rejects a prerequisite or its author withdraws it, revise the proposal or identify a replacement. Break any circular dependency before requesting a decision. [Relations guide](../../engineering/guides/relations.md)
 
 ## The check and changeover
 

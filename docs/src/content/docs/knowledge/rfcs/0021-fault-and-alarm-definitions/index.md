@@ -4,7 +4,7 @@ title: Fault and alarm definitions
 description: Define failure modes, alarm rules, and systems in Go. Show what failed, where it began, and what to do.
 x-afakt-id: 01mb3kh5v3e91b1f0ty5gn8f7r
 x-afakt-label: RFC-0021
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: codex/gpt-6
   at: "2026-12-30T17:12:00Z"
