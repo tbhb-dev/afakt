@@ -74,6 +74,9 @@ func TestLogin(t *testing.T) {
 		{"file", []string{"--token-file", file, yesFlag}, "Signed in", false, false, true},
 		{"no-terminal", []string{"-"}, "interactive-required", false, false, false},
 		{"agent", []string{"-"}, "interactive-required", false, false, false},
+		{"hidden-agent", nil, "interactive-required", false, false, false},
+		{"hidden-ci", nil, "interactive-required", false, false, false},
+		{"hidden-no-terminal", nil, "interactive-required", false, false, false},
 		{"no-answer", []string{"-"}, "not-confirmed", true, false, false},
 		{"workload", []string{"-", yesFlag}, "in-workload", false, true, false},
 		{"argument", []string{text}, "the only argument is -", false, false, false},
@@ -117,6 +120,12 @@ func checkLogin(t *testing.T, trial loginCase, paste joinstring.JoinString, text
 	root.SetArgs(append([]string{"login"}, trial.args...))
 
 	err := root.ExecuteContext(t.Context())
+	if len(trial.args) == 0 {
+		wantCode(t, err, trial.want)
+
+		return
+	}
+
 	if err != nil {
 		cli.Exit(err, &out, cli.OutputMode{Format: cli.ModePlain, Agent: false})
 	}
@@ -162,12 +171,18 @@ func loginOptions(
 	return login.Options{
 		Process: cli.Process{
 			Args: nil, Stdin: input, Stdout: out, Stderr: out, Version: "test",
-			LookupEnv: func(string) (string, bool) { return "", false },
+			LookupEnv: func(key string) (string, bool) {
+				if trial.name == "hidden-ci" && key == "CI" {
+					return "true", true
+				}
+
+				return "", false
+			},
 		},
 		Output:      flags,
 		Program:     program,
 		Admin:       "afakt-next",
-		DetectAgent: func() bool { return trial.name == "agent" },
+		DetectAgent: func() bool { return trial.name == "agent" || trial.name == "hidden-agent" },
 		OutsideWorkload: func() error {
 			if trial.inside {
 				return identity.ErrInWorkload
@@ -176,6 +191,10 @@ func loginOptions(
 			return nil
 		},
 		Terminal: func() (*os.File, *os.File, error) {
+			if trial.name == "hidden-agent" || trial.name == "hidden-ci" {
+				t.Fatal("login tried to open a terminal")
+			}
+
 			if !trial.terminal {
 				return nil, nil, os.ErrNotExist
 			}

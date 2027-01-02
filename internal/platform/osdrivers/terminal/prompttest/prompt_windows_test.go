@@ -36,7 +36,7 @@ const (
 	terminalOutput = plainOutput | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
 
 	recordSize = 20      // Of an INPUT_RECORD.
-	scratch    = 1 << 16 // More than the largest argument.
+	scratch    = 1 << 17 // Holds the long paste with two records per character.
 	countAt    = scratch - 8
 
 	// The console's screen is wide and tall enough that nothing wraps or scrolls.
@@ -174,6 +174,10 @@ func copyTo(t *testing.T, address uintptr, data []byte) {
 func (c *winConsole) send(t *testing.T, events []console.InputRecord) {
 	t.Helper()
 
+	if len(events) > countAt/recordSize {
+		t.Fatalf("%d console input records exceed the scratch buffer", len(events))
+	}
+
 	records := make([]byte, 0, len(events)*recordSize)
 
 	for _, event := range events {
@@ -185,6 +189,15 @@ func (c *winConsole) send(t *testing.T, events []console.InputRecord) {
 	copyTo(t, c.memory, records)
 	call(t, c.kernel, "WriteConsoleInputW", c.input.Fd(), c.memory,
 		uintptr(len(events)), c.memory+countAt)
+
+	var count [4]byte
+	check(t, windows.ReadProcessMemory(
+		windows.CurrentProcess(), c.memory+countAt, &count[0], uintptr(len(count)), nil,
+	))
+
+	if written := binary.LittleEndian.Uint32(count[:]); uint64(written) != uint64(len(events)) {
+		t.Fatalf("WriteConsoleInputW wrote %d of %d records", written, len(events))
+	}
 }
 
 func (c *winConsole) info(t *testing.T) windows.ConsoleScreenBufferInfo {
@@ -305,17 +318,16 @@ func (v *visit) end(t *testing.T, name, shown string) error {
 	select {
 	case err = <-v.done:
 	case <-time.After(10 * time.Second):
-		t.Fatalf("%s: the prompt didn't end, with %q on the screen",
-			name, v.screen.screen(t, v.row))
+		t.Fatalf("%s: the prompt didn't end", name)
 	}
 
 	if after := v.screen.modes(t); after != v.before {
 		t.Errorf("%s: the modes are %#x, want %#x", name, after, v.before)
 	}
 
-	if got := v.screen.screen(t, v.row); got != shown {
-		t.Errorf("%s: the screen shows %q from row %d, want %q; buffer: %+v",
-			name, got, v.row, shown, v.screen.info(t))
+	if v.screen.screen(t, v.row) != shown {
+		t.Errorf("%s: unexpected screen output from row %d, want %q; buffer: %+v",
+			name, v.row, shown, v.screen.info(t))
 	}
 
 	return err
@@ -486,8 +498,8 @@ func (c *winConsole) secrets(t *testing.T) {
 
 			err := open.end(t, name, hidden)
 			if string(value) != test.value || !errors.Is(err, test.want) {
-				t.Errorf("%s: got %q, %v, want %q, %v",
-					name, []byte(value), err, test.value, test.want)
+				t.Errorf("%s: matching value = %t, matching error = %t",
+					name, string(value) == test.value, errors.Is(err, test.want))
 				report()
 			}
 		}

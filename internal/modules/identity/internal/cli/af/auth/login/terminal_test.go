@@ -8,11 +8,15 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/login"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -23,9 +27,72 @@ import (
 func TestTerminalPaste(t *testing.T) {
 	t.Parallel()
 
-	person, screen, paste := terminalInput(t)
+	person, screen := openTerminal(t)
+	paste := longPaste(t)
+	opts, request := promptLogin(screen)
 
-	opts := login.Options{
+	opts.Ask = func(_ context.Context, _ cli.OutputMode, text, question string) (bool, error) {
+		if !strings.Contains(text, "https://af.example.test:8444") || question != "Sign in?" {
+			t.Error("the long paste did not decode to the expected server")
+		}
+
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	pipe := request
+	pipe.Pipe = true
+
+	wantCode(t, login.Run(ctx, opts, pipe), "terminal-stdin")
+
+	waiting, saw := terminalOutput(person)
+	done := typeAtPrompt(ctx, t, opts, request, person, waiting, "\x1b[200~"+paste+"\x1b[201~\r")
+	confirmPaste(ctx, t, done)
+	assertHidden(ctx, t, saw, paste)
+}
+
+func TestTerminalInterrupt(t *testing.T) {
+	t.Parallel()
+
+	person, screen := openTerminal(t)
+	// Login closes its terminal. Keep a separate handle to inspect the same terminal.
+	observer, err := os.OpenFile(filepath.Clean(screen.Name()), os.O_RDONLY|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = observer.Close() })
+
+	before, err := term.GetState(int(observer.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts, request := promptLogin(screen)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	waiting, _ := terminalOutput(person)
+	done := typeAtPrompt(ctx, t, opts, request, person, waiting, "\x03")
+
+	select {
+	case err := <-done:
+		if !errors.As(err, new(*cli.CancelError)) {
+			t.Fatal("Ctrl+C did not return cli.CancelError")
+		}
+	case <-ctx.Done():
+		t.Fatal("login did not return after Ctrl+C")
+	}
+
+	after, err := term.GetState(int(observer.Fd()))
+	if err != nil || !reflect.DeepEqual(after, before) {
+		t.Fatalf("terminal settings were not restored after Ctrl+C: %v", err)
+	}
+}
+
+func promptLogin(screen *os.File) (login.Options, login.Request) {
+	return login.Options{
 		Output: nil, AFID: nil, Hostname: nil, SignIn: nil, Exchange: nil,
 		Process: cli.Process{
 			Args: nil, Stdout: io.Discard, Stderr: io.Discard, Version: "test",
@@ -36,48 +103,45 @@ func TestTerminalPaste(t *testing.T) {
 		Admin:           "afakt-next",
 		OutsideWorkload: func() error { return nil }, DetectAgent: nil,
 		Terminal: func() (*os.File, *os.File, error) { return screen, screen, nil },
-		Ask: func(_ context.Context, _ cli.OutputMode, text, question string) (bool, error) {
-			if !strings.Contains(text, "https://af.example.test:8444") || question != "Sign in?" {
-				t.Error("the long paste did not decode to the expected server")
-			}
-
-			return false, nil
-		},
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-
-	request := login.Request{
+		Ask:      nil,
+	}, login.Request{
 		Mode: cli.OutputMode{Format: cli.ModeHuman, Agent: false}, Out: io.Discard,
 		Width: 0, Pipe: false, Yes: false, KeyInFile: false, File: "",
 	}
-	pipe := request
-	pipe.Pipe = true
+}
 
-	wantCode(t, login.Run(ctx, opts, pipe), "terminal-stdin")
+func typeAtPrompt(
+	ctx context.Context, t *testing.T, opts login.Options, request login.Request,
+	person *os.File, waiting <-chan struct{}, keys string,
+) <-chan error {
+	t.Helper()
 
 	done := make(chan error, 1)
-	waiting, saw := terminalOutput(person)
 
 	go func() { done <- login.Run(ctx, opts, request) }()
 
 	select {
 	case <-waiting:
-	case err := <-done:
-		t.Fatalf("login left the terminal before prompting: %v", err)
+	case <-done:
+		t.Fatal("login left the terminal before prompting")
 	case <-ctx.Done():
 		t.Fatal("no prompt")
 	}
 
-	_, err := io.WriteString(person, "\x1b[200~"+paste+"\x1b[201~\r")
-	if err != nil {
-		t.Fatal(err)
+	typed := make(chan error, 1)
+
+	go func() { _, err := io.WriteString(person, keys); typed <- err }()
+
+	select {
+	case err := <-typed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("could not type at the prompt")
 	}
 
-	confirmPaste(ctx, t, done)
-
-	assertHidden(ctx, t, saw, paste)
+	return done
 }
 
 func terminalOutput(person *os.File) (<-chan struct{}, <-chan string) {
@@ -124,10 +188,14 @@ func assertHidden(ctx context.Context, t *testing.T, saw <-chan string, paste st
 	}
 }
 
-func terminalInput(t *testing.T) (*os.File, *os.File, string) {
+func openTerminal(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 
 	person, screen, err := pty.Open()
+	for tries := 0; err != nil && !errors.Is(err, pty.ErrUnsupported) && tries < 100; tries++ {
+		person, screen, err = pty.Open()
+	}
+
 	if errors.Is(err, pty.ErrUnsupported) {
 		t.Skip(err)
 	}
@@ -138,6 +206,12 @@ func terminalInput(t *testing.T) (*os.File, *os.File, string) {
 
 	t.Cleanup(func() { _, _ = screen.Close(), person.Close() })
 
+	return person, screen
+}
+
+func longPaste(t *testing.T) string {
+	t.Helper()
+
 	const repeats = 2100
 
 	paste, err := (joinstring.JoinString{
@@ -146,17 +220,17 @@ func terminalInput(t *testing.T) (*os.File, *os.File, string) {
 		JoinToken:   spiffe.NewSecret(fixtureProof),
 	}).Encode("afakt_af_")
 	if err != nil || len(paste) < repeats {
-		t.Fatalf("could not make a long paste: %v", err)
+		t.Fatal("could not make a long paste")
 	}
 
-	return person, screen, paste
+	return paste
 }
 
 func wantCode(t *testing.T, err error, want string) {
 	t.Helper()
 
 	if code, _ := cli.ErrorCode(err); code != want {
-		t.Fatalf("error = %v, want %s", err, want)
+		t.Fatalf("error code = %q, want %q", code, want)
 	}
 }
 
@@ -166,7 +240,7 @@ func confirmPaste(ctx context.Context, t *testing.T, done <-chan error) {
 	select {
 	case err := <-done:
 		if code, _ := cli.ErrorCode(err); code != "not-confirmed" {
-			t.Fatalf("the valid paste did not reach the confirmation: %v", err)
+			t.Fatal("the valid paste did not reach the confirmation")
 		}
 	case <-ctx.Done():
 		t.Fatal("the paste did not reach the command")
