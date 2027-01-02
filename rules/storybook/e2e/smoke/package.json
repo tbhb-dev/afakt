@@ -9,6 +9,6 @@
   },
   "devDependencies": {
     "@storybook/addon-docs": "11.0.5",
-    "playwright-core": "1.66.0"
+    "playwright-core": "1.66.1"
   }
 }
