@@ -100,6 +100,31 @@ func TestTerminalInterrupt(t *testing.T) {
 	}
 }
 
+func TestTerminalTooLongPaste(t *testing.T) {
+	t.Parallel()
+
+	person, screen := openTerminal(t)
+	opts, request := promptLogin(screen)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	waiting, _ := terminalOutput(person)
+	oversized := "\x1b[200~" + strings.Repeat("a", (32<<10)+1) + "\x1b[201~\r"
+	done := typeAtPrompt(ctx, t, opts, request, person, waiting, oversized)
+
+	select {
+	case err := <-done:
+		wantCode(t, err, "sign-in-string-too-long")
+
+		if cli.Hint(err) != "afakt-next auth token create" {
+			t.Errorf("sign-in-string-too-long hint = %q", cli.Hint(err))
+		}
+	case <-ctx.Done():
+		t.Fatal("login did not return after oversized paste")
+	}
+}
+
 func promptLogin(screen *os.File) (login.Options, login.Request) {
 	return login.Options{
 		Output: nil, AFID: nil, Hostname: nil, SignIn: nil, Exchange: nil,

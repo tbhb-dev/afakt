@@ -32,14 +32,22 @@ go_library(
 
 go_test(
     name = "af_test",
-    srcs = ["module_internal_test.go"],
+    srcs = [
+        "login_property_test.go",
+        "module_internal_test.go",
+    ],
     embed = [":af"],
     deps = [
         "//internal/modules/identity",
+        "//internal/modules/identity/internal/adapters/afremote",
         "//internal/modules/identity/internal/adapters/afstate",
+        "//internal/modules/identity/internal/cli/af/auth/login",
         "//internal/platform/cli",
+        "//internal/platform/joinstring",
         "//internal/platform/osdrivers/folders",
         "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/pgregory.net/rapid",
     ],
 )
