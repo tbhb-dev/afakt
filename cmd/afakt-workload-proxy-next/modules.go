@@ -13,6 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // build puts the proxy together from its modules.
@@ -27,10 +28,9 @@ func build(process cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, e
 		return nil, err
 	}
 
-	id, profile, server := proxy.Workload()
-
 	model, err := models.New(models.Deps{
-		Log: log, WorkloadID: id, Profile: profile, Server: server, Hosts: proxy.Hosts(),
+		Log: log, Profile: proxy.LLMProfile(), Server: link.Client(spiffe.ServiceLLM),
+		Hosts: proxy.Hosts(),
 	})
 	if err != nil {
 		return nil, err

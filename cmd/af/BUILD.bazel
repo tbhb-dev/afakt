@@ -2,8 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_cross_binary", "go_library")
-load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
 load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
@@ -34,7 +33,6 @@ linked_test(
         "github.com/spf13/pflag",
         "go.tbhb.dev/afakt/cmd/af",
         "go.tbhb.dev/afakt/internal/cmdutil",
-        "go.tbhb.dev/afakt/internal/adapter/outbound/devtool",
         "go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot",
         "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
         "go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown",
@@ -48,15 +46,12 @@ linked_test(
         "mvdan.cc/sh/v3/fileutil",
         "go.tbhb.dev/afakt/internal/app/kb",
         "go.tbhb.dev/afakt/internal/bootstrap/kb",
-        "go.tbhb.dev/afakt/internal/bootstrap/pr",
         "go.tbhb.dev/afakt/internal/domain/kb",
         "go.tbhb.dev/afakt/internal/domain/kblint",
         "go.tbhb.dev/afakt/internal/domain/kblint/rules",
         "go.tbhb.dev/afakt/internal/domain/kbquery",
         "go.tbhb.dev/afakt/internal/domain/typeid",
         "go.yaml.in/yaml/v3",
-        "go.tbhb.dev/afakt/internal/lintpackages",
-        "go.tbhb.dev/afakt/internal/prsize",
         "go.tbhb.dev/afakt/internal/support/errs",
         "go.tbhb.dev/afakt/internal/support/idbytes",
     ] + select({
@@ -65,43 +60,9 @@ linked_test(
     }),
     allowed_prefixes = [
         "go.tbhb.dev/afakt/internal/cmd/af/",
-        # `af pr size` counts lines with scc, which links the rest.
-        "dario.cat/mergo",
-        "github.com/agnivade/levenshtein",
-        "github.com/boyter/gocodewalker",
-        "github.com/boyter/scc/v4",
-        "github.com/clipperhouse/uax29/v2",
-        "github.com/cloudflare/circl",
-        "github.com/cyphar/filepath-securejoin",
-        "github.com/danwakefield/fnmatch",
-        "github.com/emirpasic/gods",
-        "github.com/go-git/gcfg",
-        "github.com/go-git/go-billy/v5",
-        "github.com/go-git/go-git/v5",
-        "github.com/golang/groupcache",
-        "github.com/jbenet/go-context",
-        "github.com/json-iterator/go",
-        "github.com/kevinburke/ssh_config",
-        "github.com/klauspost/cpuid/v2",
-        "github.com/mattn/go-isatty",
-        "github.com/mattn/go-runewidth",
-        "github.com/Microsoft/go-winio",
-        "github.com/modern-go/concurrent",
-        "github.com/modern-go/reflect2",
-        "github.com/pjbgf/sha1cd",
-        "github.com/ProtonMail/go-crypto",
-        "github.com/sergi/go-diff",
-        "github.com/skeema/knownhosts",
-        "github.com/xanzy/ssh-agent",
         "github.com/yuin/goldmark/v2",
-        "go.yaml.in/yaml/v2",
-        "golang.org/x/crypto",
-        "golang.org/x/mod",
         "golang.org/x/net",
-        "golang.org/x/sync",
-        "golang.org/x/sys",
         "golang.org/x/text",
-        "gopkg.in/warnings.v0",
         # The knowledge base's schemas are CUE, which links the rest.
         "cuelang.org/go",
         "github.com/cockroachdb/apd/v3",
@@ -115,33 +76,3 @@ linked_test(
     ],
     binary = ":af",
 )
-
-[
-    go_cross_binary(
-        name = "af_" + arch,
-        platform = "@rules_go//go/toolchain:linux_" + cpu,
-        target = ":af",
-    )
-    for arch, cpu in [
-        ("amd64", "amd64"),
-        ("arm64_v8", "arm64"),
-    ]
-]
-
-[
-    pkg_tar(
-        name = "layer_" + arch,
-        files = {":af_" + arch: "usr/local/bin/af"},
-        mode = "0755",
-        owner = "0.0",
-        visibility = [
-            "//images/base-alpine:__pkg__",
-            "//images/base-ubuntu:__pkg__",
-            "//images/workload-agents:__pkg__",
-        ],
-    )
-    for arch in [
-        "amd64",
-        "arm64_v8",
-    ]
-]

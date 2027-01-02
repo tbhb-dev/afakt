@@ -11,6 +11,8 @@ repo_files()
 go_test(
     name = "afakt-next_test",
     srcs = [
+        "killed_test.go",
+        "port_test.go",
         "scripts_test.go",
         "workers_test.go",
     ],

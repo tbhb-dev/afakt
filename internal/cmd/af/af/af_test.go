@@ -70,11 +70,6 @@ func TestUsageErrors(t *testing.T) {
 		{"kb check --json --locl", "af kb check", locl},
 		{"kb generate-id --locl --json", "af kb generate-id", locl},
 		{"kb query --locl --format json", "af kb query", locl},
-		{"pr --locl --json", "af pr", locl},
-		{"pr check --locl --json", "af pr check", locl},
-		{"pr coverage --locl --json", "af pr coverage", locl},
-		{"pr size --locl --json", "af pr size", locl},
-		{"pr size --json", "af pr size", "accepts 2 arg(s), received 0"},
 		{"kb check --locl", "", locl},
 		{"kb check --locl -- --json", "", locl},
 		{"kb check --json --locl --plain", "", locl},
@@ -97,7 +92,7 @@ func TestUsageErrors(t *testing.T) {
 }
 
 // measure is a command that runs Git.
-func measure() []string { return []string{"pr", "size", "HEAD", "HEAD"} }
+func measure() []string { return []string{"kb", "export", "--json"} }
 
 func TestInterrupted(t *testing.T) {
 	t.Parallel()
@@ -112,7 +107,7 @@ func TestInterrupted(t *testing.T) {
 		want int
 	}{
 		"cancelled command":  {measure(), interrupted},
-		"with another error": {[]string{"pr", "size"}, interrupted},
+		"with another error": {[]string{"kb", "assemble"}, interrupted},
 		"successful command": {[]string{"version"}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
