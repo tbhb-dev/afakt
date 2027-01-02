@@ -40,7 +40,7 @@ func checkLogs(t *testing.T, fresh storetest.Database) {
 		workload = "workload_01kc000000e008000000000001"
 	)
 
-	key := store.LogKey{InstanceID: instance, Container: "main", Run: 1}
+	key := domain.LogKey{InstanceID: instance, Container: "main", Run: 1}
 	rowID := func(prefix, identifier string) string {
 		t.Helper()
 
@@ -66,7 +66,7 @@ func checkLogs(t *testing.T, fresh storetest.Database) {
 
 	noError(t, records.CreateLog(ctx, other, "Newest"))
 
-	end := store.LogStatus{
+	end := domain.LogStatus{
 		State:       completeLog,
 		EndReason:   "NotStarted",
 		LeftRunning: false,
@@ -77,7 +77,7 @@ func checkLogs(t *testing.T, fresh storetest.Database) {
 		t,
 		records.Store,
 		other,
-		store.Log{LogStatus: end, Keep: "Newest", Bytes: 0, StoredBytes: 0},
+		domain.Log{LogStatus: end, Keep: "Newest", Bytes: 0, StoredBytes: 0},
 	)
 }
 
@@ -86,7 +86,7 @@ const (
 	wholeLog    = "Whole"
 )
 
-func checkLogSegments(t *testing.T, records *store.Store, key store.LogKey) {
+func checkLogSegments(t *testing.T, records *store.Store, key domain.LogKey) {
 	t.Helper()
 
 	// ACP can pass on a large range of stdout without storing it in this log.
@@ -95,14 +95,14 @@ func checkLogSegments(t *testing.T, records *store.Store, key store.LogKey) {
 	const passed = 1 << 32
 
 	ctx := t.Context()
-	open := store.LogStatus{
+	open := domain.LogStatus{
 		State:       "Open",
 		EndReason:   "",
 		LeftRunning: false,
 		Gaps:        jsontext.Value(gap),
 	}
 	digest := domain.Digest(nil)
-	first := store.LogSegment{
+	first := domain.LogSegment{
 		First: 0, Next: passed + 10, OutputBytes: 10,
 		StoredBytes: 100, ObjectName: "one", Digest: digest,
 	}
@@ -113,17 +113,17 @@ func checkLogSegments(t *testing.T, records *store.Store, key store.LogKey) {
 	noError(t, records.SaveLog(ctx, key, first.Next, open, &tail))
 	err := records.SaveLog(ctx, key, first.Next, open, &tail)
 
-	if !errors.Is(err, store.ErrLogPosition) {
+	if !errors.Is(err, domain.ErrLogPosition) {
 		t.Fatalf("stale write: %v", err)
 	}
 
-	next := store.LogSegment{
+	next := domain.LogSegment{
 		First: tail.Next, Next: tail.Next + 4, OutputBytes: 4,
 		StoredBytes: 20, ObjectName: "three", Digest: digest,
 	}
 	rejectBadSegments(t, records, key, open, tail, next)
 
-	wantLog(t, records, key, store.Log{
+	wantLog(t, records, key, domain.Log{
 		LogStatus: open, Keep: wholeLog, Bytes: tail.Next, StoredBytes: tail.StoredBytes,
 	})
 
@@ -131,8 +131,8 @@ func checkLogSegments(t *testing.T, records *store.Store, key store.LogKey) {
 }
 
 func checkLogEnd(
-	t *testing.T, records *store.Store, key store.LogKey, end store.LogStatus,
-	tail, next store.LogSegment,
+	t *testing.T, records *store.Store, key domain.LogKey, end domain.LogStatus,
+	tail, next domain.LogSegment,
 ) {
 	t.Helper()
 
@@ -145,18 +145,18 @@ func checkLogEnd(
 	anotherEnd.State, anotherEnd.EndReason = "Incomplete", "WorkerLost"
 	err := records.SaveLog(ctx, key, next.Next, anotherEnd, nil)
 
-	if !errors.Is(err, store.ErrLogPosition) {
+	if !errors.Is(err, domain.ErrLogPosition) {
 		t.Fatalf("write after End: %v", err)
 	}
 
 	parts, err := records.LogSegments(ctx, key)
 	noError(t, err)
 
-	if !slices.Equal(parts, []store.LogSegment{tail, next}) {
+	if !slices.Equal(parts, []domain.LogSegment{tail, next}) {
 		t.Fatalf("stored segments: %+v", parts)
 	}
 
-	wantLog(t, records, key, store.Log{
+	wantLog(t, records, key, domain.Log{
 		LogStatus:   end,
 		Keep:        wholeLog,
 		Bytes:       next.Next,
@@ -165,8 +165,8 @@ func checkLogEnd(
 }
 
 func rejectBadSegments(
-	t *testing.T, records *store.Store, key store.LogKey, status store.LogStatus,
-	tail, next store.LogSegment,
+	t *testing.T, records *store.Store, key domain.LogKey, status domain.LogStatus,
+	tail, next domain.LogSegment,
 ) {
 	t.Helper()
 
@@ -178,7 +178,7 @@ func rejectBadSegments(
 	oversized := next
 	oversized.Next, oversized.OutputBytes = next.First+tooMany, tooMany
 
-	for _, bad := range []store.LogSegment{duplicate, oversized} {
+	for _, bad := range []domain.LogSegment{duplicate, oversized} {
 		err := records.SaveLog(t.Context(), key, tail.Next, status, &bad)
 		if err == nil {
 			t.Fatalf("accepted an invalid segment: %+v", bad)
@@ -186,7 +186,7 @@ func rejectBadSegments(
 	}
 }
 
-func wantLog(t *testing.T, records *store.Store, key store.LogKey, want store.Log) {
+func wantLog(t *testing.T, records *store.Store, key domain.LogKey, want domain.Log) {
 	t.Helper()
 
 	got, err := records.Log(t.Context(), key)

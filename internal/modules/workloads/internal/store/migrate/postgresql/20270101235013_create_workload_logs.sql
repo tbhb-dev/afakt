@@ -14,10 +14,12 @@ CREATE TABLE workload_logs (
     stored_bytes bigint NOT NULL DEFAULT 0 CONSTRAINT workload_logs_stored_bytes_check CHECK (stored_bytes >= 0),
     gaps jsonb NOT NULL DEFAULT '[]' CONSTRAINT workload_logs_gaps_check CHECK (jsonb_typeof(gaps) = 'array'),
     end_reason text CONSTRAINT workload_logs_end_reason_check CHECK (end_reason IN ('NotStarted', 'Exited', 'GuestLost', 'SupervisorLost', 'WorkerLost')),
-    left_running boolean NOT NULL DEFAULT false,
+    is_left_running boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT workload_logs_end_check CHECK ((state = 'Open') = (end_reason IS NULL)
-        AND (end_reason IS NOT NULL OR NOT left_running)
-        AND (end_reason <> 'NotStarted' OR (state = 'Complete' AND bytes = 0 AND NOT left_running))
+        AND (end_reason IS NOT NULL OR NOT is_left_running)
+        AND (end_reason <> 'NotStarted' OR (state = 'Complete' AND bytes = 0 AND NOT is_left_running))
         AND (state <> 'Complete' OR end_reason IN ('NotStarted', 'Exited'))),
     CONSTRAINT workload_logs_pkey PRIMARY KEY (instance_id, container, run)
 );
@@ -36,6 +38,8 @@ CREATE TABLE workload_log_segments (
     object_name text NOT NULL CONSTRAINT workload_log_segments_object_name_check CHECK (object_name <> ''),
     digest text NOT NULL CONSTRAINT workload_log_segments_digest_check CHECK (digest ~ '^sha256:[0-9a-f]{64}$'),
     is_deleting boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT workload_log_segments_log_fkey FOREIGN KEY (instance_id, container, run) REFERENCES workload_logs (instance_id, container, run),
     CONSTRAINT workload_log_segments_object_name_key UNIQUE (object_name),
     CONSTRAINT workload_log_segments_pkey PRIMARY KEY (instance_id, container, run, first_position)
