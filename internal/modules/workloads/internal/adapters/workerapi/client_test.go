@@ -191,7 +191,7 @@ func TestClaim(t *testing.T) {
 			t,
 			writer,
 			`{"receipt":{"control":6,"run":1,"claimedAt":"`+stamp+`","deadline":"`+stamp+`",
-			"expiresAt":"`+stamp+`","command":["printf","worker ready"],"llmProfile":"claude-code:primary",
+			"expiresAt":"`+stamp+`","command":["printf","worker ready"],"llmProfile":"claude-code:primary","stdin":true,
 			"workspace":{"git":{"repository":"https://example.test/widgets.git","ref":"v1",
 			"branch":"agent/fix","createBranch":true}},"stopped":true}}`,
 		)
@@ -206,6 +206,7 @@ func TestClaim(t *testing.T) {
 				Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
 				CreateBranch: true,
 			}},
+			Stdin:        true,
 			StdinContent: nil,
 		},
 		Ended: nil,
@@ -214,6 +215,21 @@ func TestClaim(t *testing.T) {
 	answer, err := client.Claim(t.Context(), testClaim())
 	if err != nil || !reflect.DeepEqual(answer, want) {
 		t.Fatalf("claim = %+v, %v", answer, err)
+	}
+}
+
+func TestClaimRefusesBothKindsOfInput(t *testing.T) {
+	t.Parallel()
+
+	client := serving(t, func(writer http.ResponseWriter, _ *http.Request) {
+		reply(t, writer, `{"receipt":{"control":6,"run":1,"claimedAt":"`+stamp+`",
+			"command":[],"stopped":false,"stdin":true,"stdinContent":{"id":"input",
+			"size":0,"digest":"`+digest+`"}}}`)
+	})
+
+	_, err := client.Claim(t.Context(), testClaim())
+	if err == nil || !strings.Contains(err.Error(), "both live and stored input") {
+		t.Errorf("claim with both kinds of input: %v", err)
 	}
 }
 

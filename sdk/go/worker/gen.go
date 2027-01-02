@@ -210,7 +210,10 @@ type InstanceClaimReceipt struct {
 	// Run The run of the worker's program that claimed.
 	Run int `json:"run"`
 
-	// StdinContent The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it boots. Missing if the main process gets none.
+	// Stdin Whether the main process starts with live standard input. It excludes stdinContent.
+	Stdin *bool `json:"stdin,omitempty"`
+
+	// StdinContent The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it boots.
 	StdinContent *WorkloadContentRef `json:"stdinContent,omitempty"`
 
 	// Stopped Whether somebody has stopped the instance. The answer to a report says how.

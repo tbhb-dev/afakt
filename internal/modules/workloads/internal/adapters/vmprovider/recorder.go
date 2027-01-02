@@ -132,6 +132,7 @@ func (r *recorder) claim() (string, workloads.Receipt, error) {
 		LLMProfile: received.LLMProfile,
 		Workspace:  received.Workspace,
 
+		Stdin:        received.Stdin,
 		StdinContent: received.StdinContent,
 	}
 

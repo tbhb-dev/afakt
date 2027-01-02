@@ -14,8 +14,12 @@ properties:
     maxLength: 512
     pattern: ^[^@\s]+@sha256:[0-9a-f]{64}$
   command: {$ref: ./WorkloadCommand.yaml, description: The main process and its arguments.}
+  stdin:
+    description: >-
+      Whether the main process starts with live standard input. Only the server can set this field.
+      It excludes stdinContent.
+    type: boolean
   stdinContent:
     $ref: ./WorkloadContentRef.yaml
     description: >-
-      A stored input that the main process gets as its whole standard input, complete before it starts. Without
-      it, the main process has no standard input.
+      A stored input that the main process gets as its whole standard input, complete before it starts.

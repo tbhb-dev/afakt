@@ -27,6 +27,8 @@ type Receipt struct {
 	LLMProfile string
 	// Workspace is where the workspace's files come from. Nil starts empty.
 	Workspace *JobWorkspace
+	// Stdin keeps the main process's standard input open. It excludes StdinContent.
+	Stdin bool
 	// StdinContent is the stored input of the main process, or nil.
 	StdinContent *ContentRef
 }

@@ -480,6 +480,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			LLMProfile: testProfile,
 			Workspace:  nil,
 
+			Stdin:        false,
 			StdinContent: nil,
 		},
 		ServerSocket: server.Addr().String(),

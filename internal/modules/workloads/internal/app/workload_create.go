@@ -138,7 +138,14 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	digest, pinned := workloads.ImageDigest(request.Spec.Containers[0].Image)
+	container := request.Spec.Containers[0]
+	if container.Stdin && container.StdinContent != nil {
+		return "", &workloads.FieldError{
+			Field: "containers[0].stdin", Detail: "excludes stdinContent",
+		}
+	}
+
+	digest, pinned := workloads.ImageDigest(container.Image)
 	if !pinned {
 		return "", workloads.ErrImageNotResolved
 	}

@@ -129,6 +129,38 @@ func TestSuperviseGivesTheWholeInput(t *testing.T) {
 	}
 }
 
+// live-input-at-start in requirement 01mba00t5cemkadtygxr0vs5n2.
+func TestSuperviseKeepsLiveInputOpen(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	fixture.guest.input.ended = make(chan struct{})
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.Stdin = true
+
+	state, err := fixture.supervisor.Supervise(ctx, instance)
+	if err != nil || state == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(state.Close)
+
+	create := receive(ctx, t, fixture.guest.created)
+	if create == nil || !create.Stdin || create.TTY || create.Hold {
+		t.Fatalf("the main container didn't start with live input: %+v", create)
+	}
+
+	select {
+	case <-fixture.guest.input.ended:
+		t.Fatal("the supervisor sent a whole-input order")
+	case <-state.Ended():
+		t.Fatal("the session ended while the input was open")
+	case <-time.After(time.Second):
+	}
+}
+
 // Safety: a process that can't get all of its input never sees the end of it,
 // and the boot ends with an error.
 func TestSuperviseNeverEndsACutInput(t *testing.T) {

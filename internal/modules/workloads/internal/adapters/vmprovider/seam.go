@@ -54,7 +54,7 @@ type Boot struct {
 	Identity     bootfiles.Identity
 	Create       workloads.GuestContainer
 	// Input is the whole standard input of the main process, checked against
-	// Receipt.StdinContent. Without one there, the process has no input.
+	// Receipt.StdinContent. For live input, the receipt has Stdin set and Input is nil.
 	Input        []byte
 	AllowPrivate []netip.AddrPort
 	Model        *Model

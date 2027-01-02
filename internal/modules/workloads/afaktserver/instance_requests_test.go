@@ -29,7 +29,7 @@ func TestInstanceRequestCutThroughModule(t *testing.T) {
 		Spec: workloads.JobSpec{
 			Type: jobType, Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{{
-				Name: mainContainer, Image: image, Command: []string{"true"}, StdinContent: nil,
+				Name: mainContainer, Image: image, Command: []string{"true"}, Stdin: false, StdinContent: nil,
 			}},
 			LLMProfile: "", Credentials: nil, Workspace: nil,
 		},

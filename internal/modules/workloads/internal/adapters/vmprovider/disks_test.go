@@ -447,6 +447,7 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	instance := onlyInstance(t, provider)
 	answer := aReceipt(deadline)
 	answer.Receipt.LLMProfile = "claude-code:primary"
+	answer.Receipt.Stdin = true
 
 	err = errors.Join(err, provider.Received(instance, answer), provider.Received(instance, answer))
 	if err != nil {
@@ -462,8 +463,11 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	other = answer
 	other.Receipt.Command = []string{"false"}
 	afterCommand := provider.Received(instance, other)
+	other = answer
+	other.Receipt.Stdin = false
+	afterStdin := provider.Received(instance, other)
 
-	for _, rejection := range []error{afterDeadline, afterProfile, afterCommand} {
+	for _, rejection := range []error{afterDeadline, afterProfile, afterCommand, afterStdin} {
 		if !errors.Is(rejection, errOtherReceipt) {
 			t.Errorf("the driver took changed launch fields: %v", rejection)
 		}
@@ -472,11 +476,18 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	ready, err := readDue(onlyInstance(t, provider))
 	if err != nil || !ready.claim.Deadline.Equal(deadline) ||
 		!slices.Equal(ready.claim.Command, answer.Receipt.Command) ||
-		ready.claim.LLMProfile != answer.Receipt.LLMProfile {
+		ready.claim.LLMProfile != answer.Receipt.LLMProfile || !ready.claim.Stdin {
 		t.Fatalf("receipt after repeated claims: %+v, %v", ready.claim, err)
 	}
 
 	checkClaimPlan(t, provider, instance.Dir, ready, answer.Receipt)
+
+	records := new(recorder)
+	records.dir, records.boot.ManagedInstance = instance.Dir, ready.claim.ManagedInstance
+	_, receipt, err := records.claim()
+	if err != nil || !receipt.Stdin || receipt.StdinContent != nil {
+		t.Errorf("boot receipt after reading the record again: %+v, %v", receipt, err)
+	}
 }
 
 func checkClaimPlan(

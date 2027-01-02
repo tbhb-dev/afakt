@@ -64,6 +64,14 @@ func create(
 ) (*httptest.ResponseRecorder, chan workloads.CreateWorkloadRequest) {
 	t.Helper()
 
+	return createSpec(t, "", workspace)
+}
+
+func createSpec(
+	t *testing.T, containerFields, specFields string,
+) (*httptest.ResponseRecorder, chan workloads.CreateWorkloadRequest) {
+	t.Helper()
+
 	module := creator{Workloads: nil, created: make(chan workloads.CreateWorkloadRequest, 1)}
 
 	handler, err := workloadapi.New(workloadapi.Deps{
@@ -79,8 +87,8 @@ func create(
 	handler.RegisterHTTP(mux)
 
 	body := `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},"containers":[{"name":"main",` +
-		`"image":"example.test/job@sha256:` + strings.Repeat("a", 64) + `","command":[]}]` +
-		workspace + `}`
+		`"image":"example.test/job@sha256:` + strings.Repeat("a", 64) + `","command":[]` +
+		containerFields + `}]` + specFields + `}`
 	request := httptest.NewRequestWithContext(
 		t.Context(), http.MethodPost, "/api/v1/workloads", strings.NewReader(body),
 	)
@@ -90,6 +98,18 @@ func create(
 	mux.ServeHTTP(answer, request)
 
 	return answer, module.created
+}
+
+func TestCreateRefusesLiveInput(t *testing.T) {
+	t.Parallel()
+
+	for _, flag := range []string{`true`, `false`} {
+		answer, created := createSpec(t, `,"stdin":`+flag, "")
+		if answer.Code != http.StatusBadRequest ||
+			!strings.Contains(answer.Body.String(), `"field":"containers[0].stdin"`) || len(created) != 0 {
+			t.Errorf("stdin %s: status %d, body %s, created %d", flag, answer.Code, answer.Body, len(created))
+		}
+	}
 }
 
 // Safety: a value that the server refuses names its field, whether the schema

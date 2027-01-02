@@ -115,8 +115,13 @@ func (h *Handler) ClaimInstance(
 		Deadline:  stamp(receipt.Deadline), ExpiresAt: stamp(receipt.ExpiresAt),
 		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
+		Stdin:        nil,
 		StdinContent: nil,
 		Workspace:    workspaceOf(receipt.Workspace),
+	}
+
+	if receipt.Stdin {
+		answer.Receipt.Stdin = new(true)
 	}
 
 	if ref := receipt.StdinContent; ref != nil {

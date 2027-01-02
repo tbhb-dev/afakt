@@ -262,7 +262,7 @@ func sameReceipt(stored, record claimed) bool {
 	return stored.Deadline.Equal(record.Deadline) && stored.ExpiresAt.Equal(record.ExpiresAt) &&
 		stored.LLMProfile == record.LLMProfile && slices.Equal(stored.Command, record.Command) &&
 		reflect.DeepEqual(stored.Workspace, record.Workspace) &&
-		sameContent(stored.StdinContent, record.StdinContent)
+		stored.Stdin == record.Stdin && sameContent(stored.StdinContent, record.StdinContent)
 }
 
 // Received stores the answer to the claim of the instance, so that it lasts. Only
@@ -328,7 +328,7 @@ func claimedOf(instance ManagedInstance, answer workloads.ClaimAnswer) (claimed,
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
 	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
 	record.Workspace = receipt.Workspace
-	record.StdinContent = receipt.StdinContent
+	record.Stdin, record.StdinContent = receipt.Stdin, receipt.StdinContent
 
 	if receipt.Stopped {
 		return record, workloads.StoppedReason

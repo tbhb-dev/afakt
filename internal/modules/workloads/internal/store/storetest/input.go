@@ -42,6 +42,16 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 
 	checkInputStoredAgain(t, fixture, created)
 
+	live := createRequest("with-live-input")
+	live.Spec.Containers[0].Stdin = true
+	live.Spec.Containers[0].StdinContent = &ref
+	_, err = fixture.records.reports.CreateWorkload(ctx, live)
+	wantError(t, err, workloads.ErrInvalidWorkload)
+
+	live.Spec.Containers[0].StdinContent = nil
+	liveCreated, err := fixture.records.reports.CreateWorkload(ctx, live)
+	must(t, err)
+
 	_, err = fixture.database.ExecContext(ctx,
 		"UPDATE workers SET removed_at=NULL WHERE removed_at="+aside)
 	must(t, err)
@@ -56,6 +66,17 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 
 	checkInputReaders(t, life, created.InstanceID, member)
 	checkInputStays(t, fixture, created.WorkloadID, ref)
+
+	liveMember := life.worker(t)
+	life.reserve(ctx, t, liveCreated.InstanceID, liveMember, claimNumber)
+	liveClaim := liveMember.claim(liveCreated.InstanceID)
+
+	for range 2 {
+		receipt := claimWith(t, fixture.records, liveClaim).Receipt
+		if !receipt.Stdin || receipt.StdinContent != nil {
+			t.Fatalf("the claim didn't keep live input: %+v", receipt)
+		}
+	}
 }
 
 // A retry that stores the same input again recovers the workload of the first request,
